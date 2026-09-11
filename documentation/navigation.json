@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "sidebarId": "documentationSidebar",
+  "sections": [
+    {
+      "label": "Application surfaces",
+      "doc": "surfaces/index",
+      "items": [
+        { "label": "Registry operations", "doc": "surfaces/registry", "items": [] },
+        { "label": "Market-cap Universes", "doc": "surfaces/market-cap-universes", "items": [] },
+        { "label": "Signals and portfolios", "doc": "surfaces/signals-and-portfolios", "items": [] }
+      ]
+    },
+    {
+      "label": "Technical documentation",
+      "doc": "technical/index",
+      "items": [
+        { "label": "Architecture and contracts", "doc": "technical/architecture", "items": [] },
+        { "label": "Local development", "doc": "technical/local-development", "items": [] }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+const pageInfo = { pageIndex: 0, pageSize: 25, totalItems: 1, hasNextPage: false, hasPreviousPage: false };
+const asset = { uid: "asset-btcusdt", unique_identifier: "binance_spot_BTCUSDT", binance_symbol: "BTCUSDT", display_symbol: "BTC/USDT", asset_family: "spot", asset_kind: "pair", asset_type: "binance-spot", status: "TRADING", last_seen_at: "2026-09-09T12:00:00Z" };
+const bars = { uid: "bars-config-1", name: "Daily Binance trade bars", description: "Canonical portfolio prices", enabled: true, bar_kind: "trade_time", frequency_id: "1d", created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const universeSource = { uid: "source-top-25", name: "Top crypto by market cap", source_kind: "market_cap", provider: "coinlore", top_n: 25, denomination: "USD", exclude_stablecoins: true, enabled: true, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const universe = { uid: "universe-top-25", source_uid: universeSource.uid, asset_category_uid: "category-top-25", display_name: "Top 25 crypto base currencies", name: "top-25-crypto", source_kind: "market_cap", provider: "coinlore", top_n: 25, denomination: "USD", exclude_stablecoins: true, is_active: true, asset_count: 23, asset_category: { uid: "category-top-25", unique_identifier: "crypto_top_25", display_name: "Top 25 crypto" }, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const signal = { uid: "signal-config-1", name: "Daily market-cap signal", description: "Top 25 weights", universe_uid: universe.uid, weighting_method: "market_cap", maximum_forward_fill_seconds: 172800, job_uid: "job-signal-1", signal_uid: "signal-1", job: { uid: "job-signal-1" }, lifecycle_state: "ready", latest_run_status: "SUCCEEDED", latest_run_at: "2026-09-09T12:00:00Z", created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const rebalance = { uid: "rebalance-1", name: "Daily crypto close", description: null, strategy: "calendar_event_signal", calendar_identifier: "CRYPTO_24_7", session_label: "regular", rebalance_event: "market_close", event_offset_seconds: 0, rebalance_cadence: "every_session", rebalance_weekday: 0, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const portfolio = { uid: "portfolio-1", name: "USDT market-cap portfolio", description: null, signal_configuration_uid: signal.uid, signal_uid: signal.signal_uid, bars_configuration_uid: bars.uid, rebalance_configuration_uid: rebalance.uid, valuation_quote_asset_uid: "asset-usdt", upsample_frequency_id: "1d", intraday_bar_interpolation_rule: "ffill", valuation_column: "close", valuation_maximum_staleness_seconds: 86400, fail_on_missing_prices: true, commission_fee: 0.00018, rebalance_strategy: "calendar_event_signal", job_uid: "job-portfolio-1", job: { uid: "job-portfolio-1" }, latest_run_status: null, latest_run_at: null, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+
+function discovery(path: string) {
+  const isAssets = path === "/v1/assets/discovery";
+  const isBars = path === "/v1/market-data/bar-configurations/discovery";
+  const isSignals = path === "/v1/signal-jobs/discovery";
+  const valuePath = isAssets ? "binance_symbol" : isBars || isSignals ? "name" : "uid";
+  const header = isAssets ? "Binance Symbol" : isBars ? "Configuration" : isSignals ? "Signal" : "UID";
+  const label = isAssets ? "Registered Binance assets" : isBars ? "Binance Bar Configurations" : isSignals ? "Binance Market-Cap Signals" : "Resources";
+  return { contract: "command-center.resource_discovery@v1", resource: { id: path.replaceAll("/", "-").replace(/^-+/, ""), label, item_label: isAssets ? "asset" : isBars ? "configuration" : isSignals ? "signal Job" : "resource", identity: { fields: ["uid"] } }, list: { controls: { search: { placeholder: "Search", fields: [valuePath] }, filters: [], ordering: [] }, columns: [{ id: valuePath.replaceAll("_", "-"), header, value_path: valuePath, data_type: "text", default_visible: true, hideable: false }] }, bulk_actions: [] };
+}
+
+async function fulfill(route: Route) {
+  const url = new URL(route.request().url()); const path = url.pathname; const method = route.request().method();
+  if (path === "/v1/project-state/configuration") return route.fulfill({ json: { api_version: "1.0.0", provider: "binance", ms_markets_version: "1.0.15", supported_account_families: ["spot", "usdm_futures"], supported_asset_classes: ["spot", "usdm-future"], request_user_uid: "user-1", registered_account_count: 1, registered_asset_count: 2 } });
+  if (path.endsWith("/discovery")) return route.fulfill({ json: discovery(path) });
+  if (path === "/v1/assets") return route.fulfill({ json: { items: [asset], pageInfo } });
+  if (path === `/v1/assets/${asset.uid}`) return route.fulfill({ json: asset });
+  if (path === "/v1/accounts/secret-references") return route.fulfill({ json: { items: [{ name: "BINANCE_API_KEY" }, { name: "BINANCE_API_SECRET" }], pageInfo: { ...pageInfo, totalItems: 2 } } });
+  if (path === "/v1/accounts") return route.fulfill({ json: { items: [], pageInfo: { ...pageInfo, totalItems: 0 } } });
+  if (path === "/v1/market-data/bar-configurations") return route.fulfill({ json: { items: [bars], pageInfo } });
+  if (path === `/v1/market-data/bar-configurations/${bars.uid}`) return route.fulfill({ json: bars });
+  if (path === `/v1/market-data/bar-configurations/${bars.uid}/actions/resolve`) return route.fulfill({ json: { configuration: bars, dataset_identifier: "binance-connectors.binance_1d_trade_bars", cadence: "1d", columns: ["time_index", "asset_identifier", "close"] } });
+  if (path === "/v1/universe-sources") return route.fulfill({ json: { items: [universeSource], pageInfo } });
+  if (path === `/v1/universe-sources/${universeSource.uid}`) return route.fulfill({ json: universeSource });
+  if (path === "/v1/universes") return route.fulfill({ json: { items: [universe], pageInfo } });
+  if (path === `/v1/universes/${universe.uid}`) return route.fulfill({ json: universe });
+  if (path === `/v1/universes/${universe.uid}/assets`) return route.fulfill({ json: { items: [asset], pageInfo } });
+  if (path === "/v1/signal-jobs") return route.fulfill({ json: { items: [signal], pageInfo } });
+  if (path === `/v1/signal-jobs/${signal.uid}`) return route.fulfill({ json: signal });
+  if (path === `/v1/signal-jobs/${signal.uid}/observations`) return route.fulfill({ json: { configuration_uid: signal.uid, signal_uid: signal.signal_uid, observation_count: 1, asset_count: 2, time_indexes: ["2026-09-09T00:00:00Z"], assets: [{ asset_identifier: "BTC", symbol: "BTC", weights: [0.65] }, { asset_identifier: "ETH", symbol: "ETH", weights: [0.35] }] } });
+  if (path === `/v1/signal-jobs/${signal.uid}/runs`) return route.fulfill({ json: [] });
+  if (path === `/v1/signal-jobs/${signal.uid}/actions/run` && method === "POST") return route.fulfill({ status: 202, json: { configuration_uid: signal.uid, job_uid: signal.job_uid, job_run_uid: "run-1", status: "QUEUED", status_url: "/v1/operations/job-runs/run-1", poll_after_ms: 1 } });
+  if (path === "/v1/operations/job-runs/run-1") return route.fulfill({ json: { uid: "run-1", job_uid: signal.job_uid, job_name: "signal", configuration_uid: signal.uid, status: "SUCCEEDED", execution_start: "2026-09-09T12:00:00Z", execution_end: "2026-09-09T12:01:00Z", commit_hash: "0123456789", runtime_image_uid: null, runtime_image_digest: null, command_args: [], logs_url: null, error: null } });
+  if (path === "/v1/portfolio-rebalance-configurations") return route.fulfill({ json: { items: [rebalance], pageInfo } });
+  if (path === "/v1/portfolio-configurations") return route.fulfill({ json: { items: [portfolio], pageInfo } });
+  return route.fulfill({ status: method === "POST" ? 201 : 200, json: {} });
+}
+
+async function mockApi(page: Page) { await page.route("http://127.0.0.1:8321/**", fulfill); }
+
+test("lists registered Binance assets and opens the planned registration flow", async ({ page }) => {
+  await mockApi(page); await page.goto("/assets");
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
+  await expect(page.getByText("BTCUSDT", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Register assets" }).click();
+  await expect(page.getByRole("dialog", { name: "Register Binance assets" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Plan registration" })).toBeEnabled();
+});
+
+test("monitors market-cap weights and a signal JobRun", async ({ page }) => {
+  await mockApi(page); await page.goto("/signals");
+  await expect(page.getByRole("heading", { name: /Market-Cap Signals/i })).toBeVisible();
+  await page.getByText("Daily market-cap signal", { exact: true }).click();
+  await expect(page.getByText("Market-cap weights", { exact: true })).toBeVisible();
+  await expect(page.getByText("65%")).toBeVisible();
+  await page.getByRole("button", { name: "Run now" }).click();
+  await expect(page.getByText(/Signal JobRun succeeded/)).toBeVisible();
+});
+
+test("manages bars as a domain resource without exposing table UIDs", async ({ page }) => {
+  await mockApi(page); await page.goto("/bar-configurations");
+  await expect(page.getByRole("heading", { name: "Binance bar configurations" })).toBeVisible();
+  await expect(page.getByText("Daily Binance trade bars", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New bars configuration" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Binance bars configuration" });
+  await expect(dialog.getByText("Bar kind", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/TimeIndexMetaTable UID/i)).toHaveCount(0);
+});
+
+test("opens the portfolio constructor with linked resource pickers", async ({ page }) => {
+  await mockApi(page); await page.goto("/portfolios");
+  await page.getByRole("button", { name: "New portfolio" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create market-cap portfolio" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Binance bars configuration", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/TimeIndexMetaTable UID/i)).toHaveCount(0);
+  await expect(dialog.getByText("Valuation quote asset", { exact: true })).toBeVisible();
+});
+
+test("ships nested operator documentation in the same artifact", async ({ page }) => {
+  await page.goto("/docs/surfaces/signals-and-portfolios/");
+  await expect(page.getByRole("heading", { name: "Signals and portfolios" })).toBeVisible();
+  await expect(page.getByText(/transformed into tradable quote markets/)).toBeVisible();
+});
