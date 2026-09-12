@@ -14,6 +14,7 @@ import {
   type AssetRegistrationOperation,
   type BarConfiguration,
   type JobSettings,
+  type PortfolioCapabilities,
   type PortfolioConfiguration,
   type RebalanceConfiguration,
   type ResourceCollection,
@@ -171,9 +172,9 @@ function AccountForm({ transport, onClose, onCreated }: FormProps) {
 }
 
 function SourceForm({ transport, onClose, onCreated }: FormProps) {
-  const [name, setName] = useState("Top crypto by market cap"); const [topN, setTopN] = useState(25); const [excludeStablecoins, setExcludeStablecoins] = useState(true); const [enabled, setEnabled] = useState(true); const [pending, setPending] = useState(false); const [error, setError] = useState<string | null>(null);
-  async function submit(event: FormEvent) { event.preventDefault(); setPending(true); setError(null); try { await createApiClient(transport).post<UniverseSource>(API_ENDPOINTS.universeSources, { name, source_kind: "market_cap", provider: "coinlore", top_n: topN, denomination: "USD", exclude_stablecoins: excludeStablecoins, enabled }); onCreated(); } catch (value) { setError(message(value)); } finally { setPending(false); } }
-  return <form onSubmit={submit}><div className="dialog__body form-stack"><p className="dialog__intro">CoinLore is used only as the extraction provider. The stored configuration and resulting Universe remain provider-neutral Main Sequence resources.</p><Field label="Source name"><input required value={name} onChange={(event) => setName(event.target.value)} /></Field><div className="form-grid form-grid--2"><Field label="Top N base currencies"><input type="number" min="1" max="2000" value={topN} onChange={(event) => setTopN(Number(event.target.value))} /></Field><Field label="Denomination"><input value="USD" disabled /></Field></div><label className="check-field"><input type="checkbox" checked={excludeStablecoins} onChange={(event) => setExcludeStablecoins(event.target.checked)} /><span>Exclude stablecoins</span></label><label className="check-field"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /><span>Enable source</span></label><ErrorNotice error={error} /></div><Actions pending={pending} submitLabel="Create source" disabled={!name.trim()} onCancel={onClose} /></form>;
+  const [name, setName] = useState("Top crypto by market cap"); const [topN, setTopN] = useState(25); const [excludeStablecoins, setExcludeStablecoins] = useState(true); const [excludedCurrencySymbols, setExcludedCurrencySymbols] = useState(""); const [enabled, setEnabled] = useState(true); const [pending, setPending] = useState(false); const [error, setError] = useState<string | null>(null);
+  async function submit(event: FormEvent) { event.preventDefault(); setPending(true); setError(null); try { await createApiClient(transport).post<UniverseSource>(API_ENDPOINTS.universeSources, { name, source_kind: "market_cap", provider: "coinlore", top_n: topN, denomination: "USD", exclude_stablecoins: excludeStablecoins, excluded_currency_symbols: normalizeSymbols(excludedCurrencySymbols), enabled }); onCreated(); } catch (value) { setError(message(value)); } finally { setPending(false); } }
+  return <form onSubmit={submit}><div className="dialog__body form-stack"><p className="dialog__intro">CoinLore is used only as the extraction provider. The stored configuration and resulting Universe remain provider-neutral Main Sequence resources.</p><Field label="Source name"><input required value={name} onChange={(event) => setName(event.target.value)} /></Field><div className="form-grid form-grid--2"><Field label="Top N currencies"><input type="number" min="1" max="2000" value={topN} onChange={(event) => setTopN(Number(event.target.value))} /></Field><Field label="Denomination"><input value="USD" disabled /></Field></div><Field label="Excluded currency symbols" hint="Optional. Separate symbols with commas, spaces, or new lines; for example DOGE, XRP."><textarea rows={3} value={excludedCurrencySymbols} onChange={(event) => setExcludedCurrencySymbols(event.target.value)} placeholder="DOGE, XRP" /></Field><label className="check-field"><input type="checkbox" checked={excludeStablecoins} onChange={(event) => setExcludeStablecoins(event.target.checked)} /><span>Exclude stablecoins</span></label><label className="check-field"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /><span>Enable source</span></label><ErrorNotice error={error} /></div><Actions pending={pending} submitLabel="Create source" disabled={!name.trim()} onCancel={onClose} /></form>;
 }
 
 function BarConfigurationForm({ transport, onClose, onCreated }: FormProps) {
@@ -219,9 +220,100 @@ function PortfolioForm({ transport, onClose, onCreated }: FormProps) {
   const rebalances = useOptions<RebalanceConfiguration>(transport, API_ENDPOINTS.rebalanceConfigurations, (item) => ({ value: item.uid, label: item.name, subtitle: `${item.rebalance_cadence} · ${item.rebalance_event}` }));
   const assets = useOptions<Asset>(transport, API_ENDPOINTS.assets, (item) => ({ value: item.uid, label: item.display_symbol ?? item.binance_symbol, subtitle: `${item.asset_family} · ${item.binance_symbol}` }));
   const bars = useOptions<BarConfiguration>(transport, `${API_ENDPOINTS.barConfigurations}?enabled=true`, (item) => ({ value: item.uid, label: item.name, subtitle: `${item.bar_kind.replace("_", " ")} · ${item.frequency_id}` }));
-  const [name, setName] = useState("USDT market-cap portfolio"); const [description, setDescription] = useState(""); const [signalUid, setSignalUid] = useState<string | null>(null); const [rebalanceUid, setRebalanceUid] = useState<string | null>(null); const [barsUid, setBarsUid] = useState<string | null>(null); const [quoteAssetUid, setQuoteAssetUid] = useState<string | null>(null); const [staleness, setStaleness] = useState(86400); const [fee, setFee] = useState(0.00018); const [failMissing, setFailMissing] = useState(true); const [job, setJob] = useState(defaultJob); const [pending, setPending] = useState(false); const [error, setError] = useState<string | null>(null);
-  async function submit(event: FormEvent) { event.preventDefault(); if (!signalUid || !rebalanceUid || !barsUid || !quoteAssetUid) return; setPending(true); setError(null); try { await createApiClient(transport).post<PortfolioConfiguration>(API_ENDPOINTS.portfolioConfigurations, { name, description: description || null, signal_configuration_uid: signalUid, bars_configuration_uid: barsUid, rebalance_configuration_uid: rebalanceUid, valuation_quote_asset_uid: quoteAssetUid, upsample_frequency_id: "1d", intraday_bar_interpolation_rule: "ffill", valuation_column: "close", valuation_maximum_staleness_seconds: staleness, fail_on_missing_prices: failMissing, commission_fee: fee, job }); onCreated(); } catch (value) { setError(message(value)); } finally { setPending(false); } }
-  return <form onSubmit={submit}><div className="dialog__body form-stack"><p className="dialog__intro">Combine a base-currency market-cap signal with Binance quote-market prices. The valuation quote asset controls transformations such as BTC → BTC/USDT.</p><Field label="Portfolio name"><input required value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Description"><textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></Field><div className="form-grid form-grid--2"><Field label="Market-cap signal"><ResourcePicker fullWidth searchable loading={signals.loading} options={signals.options} value={signalUid} onValueChange={setSignalUid} placeholder="Select signal" /></Field><Field label="Rebalance configuration"><ResourcePicker fullWidth searchable loading={rebalances.loading} options={rebalances.options} value={rebalanceUid} onValueChange={setRebalanceUid} placeholder="Select rebalance" /></Field></div><Field label="Binance bars configuration"><ResourcePicker fullWidth searchable loading={bars.loading} options={bars.options} value={barsUid} onValueChange={setBarsUid} placeholder="Select bars configuration" /></Field><Field label="Valuation quote asset"><ResourcePicker fullWidth searchable loading={assets.loading} options={assets.options} value={quoteAssetUid} onValueChange={setQuoteAssetUid} placeholder="Select quote asset (for example USDT)" /></Field><div className="form-grid form-grid--2"><Field label="Maximum price staleness (seconds)"><input type="number" min="1" value={staleness} onChange={(e) => setStaleness(Number(e.target.value))} /></Field><Field label="Commission fee"><input type="number" min="0" step="0.00001" value={fee} onChange={(e) => setFee(Number(e.target.value))} /></Field></div><label className="check-field"><input type="checkbox" checked={failMissing} onChange={(e) => setFailMissing(e.target.checked)} /><span>Fail when required prices are missing</span></label><JobFields value={job} onChange={setJob} /><ErrorNotice error={error ?? signals.error ?? rebalances.error ?? bars.error ?? assets.error} /></div><Actions pending={pending} submitLabel="Create portfolio" disabled={!name.trim() || !signalUid || !rebalanceUid || !barsUid || !quoteAssetUid} onCancel={onClose} /></form>;
+  const api = useMemo(() => createApiClient(transport), [transport]);
+  const [capabilities, setCapabilities] = useState<PortfolioCapabilities | null>(null);
+  const [name, setName] = useState("USDT market-cap portfolio");
+  const [description, setDescription] = useState("");
+  const [signalUid, setSignalUid] = useState<string | null>(null);
+  const [rebalanceUid, setRebalanceUid] = useState<string | null>(null);
+  const [barsUid, setBarsUid] = useState<string | null>(null);
+  const [quoteAssetUid, setQuoteAssetUid] = useState<string | null>(null);
+  const [exposureType, setExposureType] = useState<"spot_currency" | "usdm_perpetual">("spot_currency");
+  const [initialNav, setInitialNav] = useState(1_000_000);
+  const [staleness, setStaleness] = useState(86400);
+  const [fee, setFee] = useState(0.00018);
+  const [failMissing, setFailMissing] = useState(true);
+  const [job, setJob] = useState(defaultJob);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get<PortfolioCapabilities>(API_ENDPOINTS.portfolioCapabilities, controller.signal)
+      .then(setCapabilities)
+      .catch((value: unknown) => {
+        if (!controller.signal.aborted) setError(message(value));
+      });
+    return () => controller.abort();
+  }, [api]);
+
+  const selectedCapability = capabilities?.exposure_types.find(
+    (capability) => capability.value === exposureType,
+  );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!signalUid || !rebalanceUid || !barsUid || !quoteAssetUid) return;
+    setPending(true);
+    setError(null);
+    try {
+      await api.post<PortfolioConfiguration>(API_ENDPOINTS.portfolioConfigurations, {
+        name,
+        description: description || null,
+        signal_configuration_uid: signalUid,
+        bars_configuration_uid: barsUid,
+        rebalance_configuration_uid: rebalanceUid,
+        valuation_quote_asset_uid: quoteAssetUid,
+        exposure_type: exposureType,
+        initial_nav: exposureType === "usdm_perpetual" ? initialNav : null,
+        upsample_frequency_id: "1d",
+        intraday_bar_interpolation_rule: "ffill",
+        valuation_column: "close",
+        valuation_maximum_staleness_seconds: staleness,
+        fail_on_missing_prices: failMissing,
+        commission_fee: fee,
+        job,
+      });
+      onCreated();
+    } catch (value) {
+      setError(message(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <form onSubmit={submit}>
+    <div className="dialog__body form-stack">
+      <p className="dialog__intro">Combine a base-currency market-cap signal with either direct currency holdings or registered Binance USD-M perpetual Futures. Funding is mandatory and resolved automatically for futures.</p>
+      <Field label="Portfolio name"><input required value={name} onChange={(event) => setName(event.target.value)} /></Field>
+      <Field label="Description"><textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
+      <div className="form-grid form-grid--2">
+        <Field label="Market-cap signal"><ResourcePicker fullWidth searchable loading={signals.loading} options={signals.options} value={signalUid} onValueChange={setSignalUid} placeholder="Select signal" /></Field>
+        <Field label="Rebalance configuration"><ResourcePicker fullWidth searchable loading={rebalances.loading} options={rebalances.options} value={rebalanceUid} onValueChange={setRebalanceUid} placeholder="Select rebalance" /></Field>
+      </div>
+      <Field label="Binance bars configuration"><ResourcePicker fullWidth searchable loading={bars.loading} options={bars.options} value={barsUid} onValueChange={setBarsUid} placeholder="Select bars configuration" /></Field>
+      <div className="form-grid form-grid--2">
+        <Field label="Exposure type" hint={selectedCapability?.blocker ?? undefined}>
+          <select value={exposureType} onChange={(event) => setExposureType(event.target.value as typeof exposureType)}>
+            {(capabilities?.exposure_types ?? [
+              { value: "spot_currency", label: "Spot currency", availability: "available" },
+              { value: "usdm_perpetual", label: "USD-M perpetual", availability: "blocked" },
+            ]).map((capability) => <option key={capability.value} value={capability.value}>{capability.label}{capability.availability === "blocked" ? " — blocked by preflight" : ""}</option>)}
+          </select>
+        </Field>
+        <Field label="Valuation quote asset"><ResourcePicker fullWidth searchable loading={assets.loading} options={assets.options} value={quoteAssetUid} onValueChange={setQuoteAssetUid} placeholder="Select quote asset (for example USDT)" /></Field>
+      </div>
+      {exposureType === "usdm_perpetual" ? <Field label="Initial NAV" hint="Opening valuation-currency cash used to size exact Future quantities."><input type="number" min="0.00000001" step="any" required value={initialNav} onChange={(event) => setInitialNav(Number(event.target.value))} /></Field> : null}
+      <div className="form-grid form-grid--2">
+        <Field label="Maximum price staleness (seconds)"><input type="number" min="1" value={staleness} onChange={(event) => setStaleness(Number(event.target.value))} /></Field>
+        <Field label="Commission fee"><input type="number" min="0" step="0.00001" value={fee} onChange={(event) => setFee(Number(event.target.value))} /></Field>
+      </div>
+      <label className="check-field"><input type="checkbox" checked={failMissing} onChange={(event) => setFailMissing(event.target.checked)} /><span>Fail when required prices are missing</span></label>
+      <JobFields value={job} onChange={setJob} />
+      <ErrorNotice error={error ?? signals.error ?? rebalances.error ?? bars.error ?? assets.error} />
+    </div>
+    <Actions pending={pending} submitLabel="Create portfolio" disabled={!name.trim() || !signalUid || !rebalanceUid || !barsUid || !quoteAssetUid || (exposureType === "usdm_perpetual" && initialNav <= 0)} onCancel={onClose} />
+  </form>;
 }
 
 export function CreateDialog({ kind, transport, onClose, onCreated }: { kind: CreateKind; transport: ApiTransport; onClose: () => void; onCreated: () => void }) {

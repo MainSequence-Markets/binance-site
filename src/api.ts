@@ -20,6 +20,7 @@ export const API_ENDPOINTS = {
   rebalanceConfigurationDiscovery: "/v1/portfolio-rebalance-configurations/discovery",
   portfolioConfigurations: "/v1/portfolio-configurations",
   portfolioConfigurationDiscovery: "/v1/portfolio-configurations/discovery",
+  portfolioCapabilities: "/v1/portfolio-configurations/capabilities",
 } as const;
 
 export interface ApiTransport {
@@ -150,6 +151,7 @@ export interface UniverseSource {
   top_n: number;
   denomination: "USD";
   exclude_stablecoins: boolean;
+  excluded_currency_symbols: string[];
   enabled: boolean;
   created_at: string;
   updated_at: string;
@@ -166,6 +168,7 @@ export interface Universe {
   top_n: number;
   denomination: string;
   exclude_stablecoins: boolean;
+  excluded_currency_symbols: string[];
   is_active: boolean;
   asset_count: number;
   asset_category: { uid?: string; unique_identifier?: string; display_name?: string };
@@ -250,6 +253,11 @@ export interface PortfolioConfiguration {
   bars_configuration_uid: string;
   rebalance_configuration_uid: string;
   valuation_quote_asset_uid: string;
+  exposure_type: "spot_currency" | "usdm_perpetual";
+  initial_nav: number | null;
+  source_signal_uid: string;
+  portfolio_signal_uid: string | null;
+  funding_dataset_identifier: string | null;
   upsample_frequency_id: "1d";
   intraday_bar_interpolation_rule: "ffill";
   valuation_column: string;
@@ -263,6 +271,22 @@ export interface PortfolioConfiguration {
   latest_run_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PortfolioExposureCapability {
+  value: "spot_currency" | "usdm_perpetual";
+  label: string;
+  availability: "available" | "blocked";
+  requires_initial_nav: boolean;
+  held_asset_type: "currency" | "future";
+  funding_enabled: boolean;
+  funding_dataset_identifier?: string;
+  blocker?: string | null;
+}
+
+export interface PortfolioCapabilities {
+  exposure_types: PortfolioExposureCapability[];
+  user_supplied_time_index_meta_table_uids: false;
 }
 
 export interface JobRunAccepted {
