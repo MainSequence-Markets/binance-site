@@ -49,7 +49,7 @@ function Summary({ id, type, title, badges = [], fields = [], stats = [] }: { id
 }
 
 function Shell({ kind, uid, title, loading, error, onBack, summary, children, actions }: { kind: string; uid: string; title?: string; loading: boolean; error: string | null; onBack: () => void; summary?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
-  return <ResourceDetailShell embedded breadcrumbs={[{ id: kind, label: `${kind[0].toUpperCase()}${kind.slice(1)}s`, onSelect: onBack }, { id: uid, label: title ?? uid }]} loading={loading} loadingTitle={`Loading ${kind}…`} error={error ?? undefined} headerActions={<div className="button-row"><BackButton onBack={onBack} />{actions}</div>} summary={summary}>{children}</ResourceDetailShell>;
+  return <ResourceDetailShell breadcrumbs={[{ id: kind, label: `${kind[0].toUpperCase()}${kind.slice(1)}s`, onSelect: onBack }, { id: uid, label: title ?? uid }]} loading={loading} loadingTitle={`Loading ${kind}…`} error={error ?? undefined} headerActions={<div className="button-row"><BackButton onBack={onBack} />{actions}</div>} summary={summary}>{children}</ResourceDetailShell>;
 }
 
 function DataList({ rows }: { rows: Array<{ label: string; value: ReactNode }> }) { return <dl className="data-list">{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>; }

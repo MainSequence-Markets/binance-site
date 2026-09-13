@@ -112,7 +112,7 @@ export function AssetsList({ transport, refreshKey, onCreate, onOpen }: ListProp
       { id: "last-seen", header: "Last seen", getValue: (item) => formatDate(item.last_seen_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search symbol, identifier, or asset type" primaryActions={[{ id: "register", label: "Register assets", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search symbol, identifier, or asset type" primaryActions={[{ id: "register", label: "Register assets", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function AccountsList({ transport, refreshKey, onCreate, onOpen }: ListProps<Account>) {
@@ -131,7 +131,7 @@ export function AccountsList({ transport, refreshKey, onCreate, onOpen }: ListPr
       { id: "snapshot", header: "Last refresh", getValue: (item) => formatDate(item.snapshot_time) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search account name or identifier" primaryActions={[{ id: "register", label: "Register account", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search account name or identifier" primaryActions={[{ id: "register", label: "Register account", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function BarsList({ transport, refreshKey, onCreate, onOpen }: ListProps<BarConfiguration>) {
@@ -150,7 +150,7 @@ export function BarsList({ transport, refreshKey, onCreate, onOpen }: ListProps<
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search bars configurations" primaryActions={[{ id: "create", label: "New bars configuration", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search bars configurations" primaryActions={[{ id: "create", label: "New bars configuration", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function UniverseSourcesList({ transport, refreshKey, onCreate, onOpen }: ListProps<UniverseSource>) {
@@ -170,7 +170,7 @@ export function UniverseSourcesList({ transport, refreshKey, onCreate, onOpen }:
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search source or provider" primaryActions={[{ id: "create", label: "New source", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search source or provider" primaryActions={[{ id: "create", label: "New source", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function UniversesList({ transport, refreshKey, onCreate, onOpen }: ListProps<Universe>) {
@@ -189,7 +189,7 @@ export function UniversesList({ transport, refreshKey, onCreate, onOpen }: ListP
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} discoveredRowActions={universeRowActions} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search Universe or provider" primaryActions={[{ id: "create", label: "Create universe", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} discoveredRowActions={universeRowActions} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search Universe or provider" primaryActions={[{ id: "create", label: "Create universe", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function SignalsList({ transport, refreshKey, onCreate, onOpen }: ListProps<SignalConfiguration>) {
@@ -207,7 +207,7 @@ export function SignalsList({ transport, refreshKey, onCreate, onOpen }: ListPro
       { id: "at", header: "Run at", getValue: (item) => formatDate(item.latest_run_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search market-cap signals" primaryActions={[{ id: "create", label: "New signal", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search market-cap signals" primaryActions={[{ id: "create", label: "New signal", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function RebalancesList({ transport, refreshKey, onCreate, onOpen }: ListProps<RebalanceConfiguration>) {
@@ -226,7 +226,7 @@ export function RebalancesList({ transport, refreshKey, onCreate, onOpen }: List
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search rebalance configurations" primaryActions={[{ id: "create", label: "New rebalance", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search rebalance configurations" primaryActions={[{ id: "create", label: "New rebalance", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
 export function PortfoliosList({ transport, refreshKey, onCreate, onOpen }: ListProps<PortfolioConfiguration>) {
@@ -246,5 +246,5 @@ export function PortfoliosList({ transport, refreshKey, onCreate, onOpen }: List
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
-  return <ResourceListPage definition={definition} embedded pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search portfolios" primaryActions={[{ id: "create", label: "New portfolio", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search portfolios" primaryActions={[{ id: "create", label: "New portfolio", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }

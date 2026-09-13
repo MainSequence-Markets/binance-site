@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { assertCommandCenterPageLayout } from "@dev-mainsequence/command-center-sdk/layout/testing";
+import { buildThemeCssVariableMap, quartzLightTheme } from "@dev-mainsequence/command-center-sdk/theme";
 
 const pageInfo = { pageIndex: 0, pageSize: 25, totalItems: 1, hasNextPage: false, hasPreviousPage: false };
 const asset = { uid: "asset-btcusdt", unique_identifier: "binance_spot_BTCUSDT", binance_symbol: "BTCUSDT", display_symbol: "BTC/USDT", asset_family: "spot", asset_kind: "pair", asset_type: "binance-spot", status: "TRADING", last_seen_at: "2026-09-09T12:00:00Z" };
@@ -152,6 +154,31 @@ test("lists registered Binance assets and opens the planned registration flow", 
   await page.getByRole("button", { name: "Register assets" }).click();
   await expect(page.getByRole("dialog", { name: "Register Binance assets" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Plan registration" })).toBeEnabled();
+});
+
+test("uses the Command Center navigation and resource-list shells", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/assets");
+
+  await expect(page.locator(".cc-application-navigation-shell")).toHaveCount(1);
+  await expect(page.locator("[data-cc-application-page]")).toHaveCount(1);
+  const resourceList = page.locator(".cc-resource-list-page");
+  await expect(resourceList).not.toHaveClass(/cc-resource-list-page--embedded/);
+  await expect(resourceList.getByRole("heading", { level: 1, name: "Registered Binance assets" })).toBeVisible();
+  await expect(page.getByText("BTCUSDT", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Close Binance Connectors navigation" }).click();
+  await assertCommandCenterPageLayout(page);
+
+  const lightThemeVariables = buildThemeCssVariableMap({ theme: quartzLightTheme });
+  await page.evaluate((variables) => {
+    for (const [name, value] of Object.entries(variables)) {
+      document.documentElement.style.setProperty(name, value);
+    }
+    document.documentElement.dataset.themeMode = "light";
+  }, lightThemeVariables);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim())).toBe(lightThemeVariables["--background"]);
+  await assertCommandCenterPageLayout(page);
 });
 
 test("configures explicit currency exclusions on a market-cap source", async ({ page }) => {

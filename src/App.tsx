@@ -4,10 +4,14 @@ import {
   type ProgressStageDefinition,
 } from "@dev-mainsequence/command-center-sdk/feedback";
 import {
-  ApplicationNavigationPanel,
+  ApplicationNavigationShell,
   type NavigationApplicationDefinition,
   type NavigationIntent,
 } from "@dev-mainsequence/command-center-sdk/navigation";
+import {
+  ApplicationPage,
+  ApplicationPageStack,
+} from "@dev-mainsequence/command-center-sdk/layout";
 import {
   BadgeDollarSign,
   BookOpen,
@@ -16,7 +20,6 @@ import {
   CircleDollarSign,
   Database,
   Landmark,
-  Menu,
   PackageSearch,
   RadioTower,
 } from "lucide-react";
@@ -108,6 +111,13 @@ const NAVIGATION: NavigationApplicationDefinition = {
     },
   ],
 };
+
+const NAVIGATION_APPLICATIONS = [NAVIGATION] as const;
+const COMPACT_NAVIGATION_QUERY = "(max-width: 767px)";
+
+function initialOpenApplicationId(): string | null {
+  return window.matchMedia(COMPACT_NAVIGATION_QUERY).matches ? null : NAVIGATION.id;
+}
 
 function routeFromPath(pathname: string): RouteId {
   if (pathname.startsWith(ROUTES.accounts)) return "accounts";
@@ -346,7 +356,7 @@ export default function App() {
   const [transport, setTransport] = useState<ApiTransport | null>(null);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [route, setRoute] = useState<RouteId>(() => routeFromPath(window.location.pathname));
-  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [openApplicationId, setOpenApplicationId] = useState<string | null>(initialOpenApplicationId);
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const [detail, setDetail] = useState<{ kind: DetailKind; uid: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -375,7 +385,13 @@ export default function App() {
     readiness.retry();
   }, [readiness.retry, snapshot.phase]);
 
-  const navigate = useCallback((nextRoute: RouteId) => { const pathname = ROUTES[nextRoute]; window.history.pushState({}, "", pathname); setRoute(nextRoute); setDetail(null); setNavigationOpen(false); }, []);
+  const navigate = useCallback((nextRoute: RouteId) => {
+    const pathname = ROUTES[nextRoute];
+    window.history.pushState({}, "", pathname);
+    setRoute(nextRoute);
+    setDetail(null);
+    if (window.matchMedia(COMPACT_NAVIGATION_QUERY).matches) setOpenApplicationId(null);
+  }, []);
   const onNavigate = useCallback((intent: NavigationIntent) => { if (intent.destinationId === "documentation") { window.location.assign("/docs/"); return; } navigate(intent.destinationId as RouteId); }, [navigate]);
   const changed = useCallback(() => { setRefreshKey((value) => value + 1); }, []);
   const created = useCallback(() => { setCreateKind(null); changed(); }, [changed]);
@@ -422,11 +438,23 @@ export default function App() {
     );
   }
 
-  return <div className="app-shell">
-    <button className="mobile-menu" type="button" onClick={() => setNavigationOpen(true)} aria-label="Open navigation"><Menu size={19} /></button>
-    <aside className={`app-sidebar ${navigationOpen ? "app-sidebar--open" : ""}`}><ApplicationNavigationPanel application={NAVIGATION} activeDestinationId={route} onNavigate={onNavigate} onClose={() => setNavigationOpen(false)} showDestinationDescriptions /></aside>
-    {navigationOpen ? <button className="nav-scrim" type="button" aria-label="Close navigation" onClick={() => setNavigationOpen(false)} /> : null}
-    <main className="app-main">{detail ? <DetailView {...detail} transport={transport} onBack={() => setDetail(null)} onChanged={changed} /> : content}</main>
+  return <ApplicationNavigationShell
+    activeApplicationId={NAVIGATION.id}
+    activeDestinationId={route}
+    applications={NAVIGATION_APPLICATIONS}
+    collapsed
+    contentClassName="app-main"
+    onNavigate={onNavigate}
+    onOpenApplicationChange={setOpenApplicationId}
+    openApplicationId={openApplicationId}
+    panelWidth="17rem"
+    showDestinationDescriptions
+  >
+    <ApplicationPage maxWidth="full">
+      <ApplicationPageStack>
+        {detail ? <DetailView {...detail} transport={transport} onBack={() => setDetail(null)} onChanged={changed} /> : content}
+      </ApplicationPageStack>
+    </ApplicationPage>
     {createKind ? <CreateDialog kind={createKind} transport={transport} onClose={() => setCreateKind(null)} onCreated={created} /> : null}
-  </div>;
+  </ApplicationNavigationShell>;
 }
