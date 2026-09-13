@@ -145,6 +145,7 @@ test("stops bounded startup retries and recovers through the manual action", asy
 
 test("lists registered Binance assets and opens the planned registration flow", async ({ page }) => {
   await mockApi(page); await page.goto("/assets");
+  await expect(page.locator('link[rel~="icon"]')).toHaveAttribute("href", "/mainsequence-favicon.png");
   await expect(page.locator('img.cc-application-navigation-panel__application-icon[src="/binance-navigation-logo.svg"]')).toBeVisible();
   await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
   await expect(page.getByText("BTCUSDT", { exact: true })).toBeVisible();
