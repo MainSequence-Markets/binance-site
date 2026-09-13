@@ -39,13 +39,6 @@ code, pre { font-family: var(--font-mono); }
 .app-main { min-width: 0; min-height: 100vh; overflow: hidden; }
 .mobile-menu, .nav-scrim { display: none; }
 
-.binance-logo { position: relative; display: inline-grid; width: 1.4rem; height: 1.4rem; place-items: center; transform: rotate(45deg); }
-.binance-logo::before, .binance-logo::after, .binance-logo span { content: ""; width: .42rem; height: .42rem; border: 2px solid var(--binance-accent); }
-.binance-logo::before { position: absolute; inset-block-start: 0; }
-.binance-logo::after { position: absolute; inset-block-end: 0; }
-.binance-logo span::before, .binance-logo span::after { content: ""; position: absolute; width: .42rem; height: .42rem; border: 2px solid var(--binance-accent); top: 50%; transform: translateY(-50%); }
-.binance-logo span::before { left: 0; }.binance-logo span::after { right: 0; }
-
 .button-row, .detail-actions, .card-heading { display: flex; align-items: center; }
 
 .button { display: inline-flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: .42rem; padding: .48rem .82rem; border: 1px solid var(--binance-line); border-radius: var(--binance-radius); cursor: pointer; font-weight: var(--binance-font-semibold); line-height: var(--binance-line-control); transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }

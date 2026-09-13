@@ -23,6 +23,10 @@ export const API_ENDPOINTS = {
   portfolioCapabilities: "/v1/portfolio-configurations/capabilities",
 } as const;
 
+export interface HealthResponse {
+  status: "ok";
+}
+
 export interface ApiTransport {
   request<T>(path: string, init?: RequestInit): Promise<T>;
 }

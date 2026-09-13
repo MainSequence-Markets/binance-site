@@ -21,6 +21,7 @@ function discovery(path: string) {
 
 async function fulfill(route: Route) {
   const url = new URL(route.request().url()); const path = url.pathname; const method = route.request().method();
+  if (path === "/health") return route.fulfill({ json: { status: "ok" } });
   if (path === "/v1/project-state/configuration") return route.fulfill({ json: { api_version: "1.0.0", provider: "binance", ms_markets_version: "1.0.15", supported_account_families: ["spot", "usdm_futures"], supported_asset_classes: ["spot", "usdm-future"], request_user_uid: "user-1", registered_account_count: 1, registered_asset_count: 2 } });
   if (path.endsWith("/discovery")) return route.fulfill({ json: discovery(path) });
   if (path === "/v1/assets") return route.fulfill({ json: { items: [asset], pageInfo } });
@@ -144,6 +145,7 @@ test("stops bounded startup retries and recovers through the manual action", asy
 
 test("lists registered Binance assets and opens the planned registration flow", async ({ page }) => {
   await mockApi(page); await page.goto("/assets");
+  await expect(page.locator('img.cc-application-navigation-panel__application-icon[src="/binance-navigation-logo.svg"]')).toBeVisible();
   await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
   await expect(page.getByText("BTCUSDT", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Register assets" }).click();

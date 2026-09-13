@@ -64,7 +64,7 @@ const ROUTES: Record<RouteId, string> = {
 };
 
 function BinanceIcon({ className }: { className?: string }) {
-  return <span className={`binance-logo ${className ?? ""}`.trim()} aria-hidden="true"><span /></span>;
+  return <img alt="" aria-hidden="true" className={className} src="/binance-navigation-logo.svg" />;
 }
 
 const NAVIGATION: NavigationApplicationDefinition = {
