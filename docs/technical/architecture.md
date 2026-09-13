@@ -20,6 +20,16 @@ Optional local variable:
 
 - `VITE_API_BASE_URL`: local FastAPI origin; defaults to `http://127.0.0.1:8321`.
 
+## Startup readiness
+
+The router and resource views remain unmounted until the delegated transport can read
+`/v1/project-state/configuration`. That request proves both the FastAPI runtime and the Binance
+data-model attachments are usable; `/health` alone is only a liveness check. The application uses
+the Command Center SDK viewport status screen while connecting or retrying, retries transient
+failures every 30 seconds for up to 10 minutes, and then offers an explicit startup retry. A later
+runtime interruption returns the application to the readiness gate instead of leaking a resource
+request error into the active view.
+
 ## Resource model
 
 Canonical collection and discovery endpoints are rendered with Command Center SDK resource

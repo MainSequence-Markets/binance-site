@@ -1,4 +1,8 @@
-import { ApplicationStatusScreen } from "@dev-mainsequence/command-center-sdk/feedback";
+import {
+  ApplicationStatusScreen,
+  type ApplicationStatusScreenState,
+  type ProgressStageDefinition,
+} from "@dev-mainsequence/command-center-sdk/feedback";
 import {
   ApplicationNavigationPanel,
   type NavigationApplicationDefinition,
@@ -19,11 +23,14 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
+  API_ENDPOINTS,
+  ApiResponseError,
   type Account,
   type ApiTransport,
   type Asset,
   type BarConfiguration,
   type PortfolioConfiguration,
+  type ProjectConfiguration,
   type RebalanceConfiguration,
   type SignalConfiguration,
   type Universe,
@@ -130,9 +137,214 @@ function transportMessage(snapshot: TransportSnapshot): string {
   return "Waiting for Command Center to initialize the embedded application…";
 }
 
+type ReadinessPhase = "idle" | "checking" | "retrying" | "ready" | "error";
+
+interface ApplicationReadiness {
+  phase: ReadinessPhase;
+  attempt: number;
+  message: string | null;
+}
+
+const STARTUP_RETRY_DELAY_MS = import.meta.env.MODE === "e2e" ? 100 : 30_000;
+const STARTUP_TIMEOUT_MS = import.meta.env.MODE === "e2e" ? 1_200 : 10 * 60_000;
+const INITIAL_READINESS: ApplicationReadiness = { phase: "idle", attempt: 0, message: null };
+
+function durationLabel(durationMs: number): string {
+  if (durationMs % 60_000 === 0) {
+    const minutes = durationMs / 60_000;
+    return minutes === 1 ? "1 minute" : String(minutes) + " minutes";
+  }
+  const seconds = Math.ceil(durationMs / 1_000);
+  return seconds === 1 ? "1 second" : String(seconds) + " seconds";
+}
+
+function isRetryableStartupError(error: unknown): boolean {
+  if (!(error instanceof ApiResponseError)) return true;
+  return error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500;
+}
+
+function terminalStartupMessage(error: unknown): string {
+  if (error instanceof ApiResponseError) {
+    if (error.status === 401) return "The Binance API session could not be authenticated.";
+    if (error.status === 403) return "You do not have access to the configured Binance API release.";
+    if (error.status === 404) return "The configured Binance API release is unavailable.";
+    return "The Binance API rejected its startup check with status " + String(error.status) + ".";
+  }
+  return "The Binance API could not be reached.";
+}
+
+function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("Startup check cancelled.", "AbortError"));
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function requiresReadinessRestart(status: string | undefined): boolean {
+  return status === "runtime-starting"
+    || status === "expired"
+    || status === "authentication-failed"
+    || status === "forbidden"
+    || status === "missing-route"
+    || status === "transient"
+    || status === "cancelled"
+    || status === "unavailable"
+    || status === "unsupported"
+    || status === "invalid";
+}
+
+function useApplicationReadiness(
+  transport: ApiTransport | null,
+  transportPhase: TransportSnapshot["phase"],
+  fastApiStatus: string | undefined,
+) {
+  const [readiness, setReadiness] = useState<ApplicationReadiness>(INITIAL_READINESS);
+  const [retryToken, setRetryToken] = useState(0);
+
+  useEffect(() => {
+    if (!transport || transportPhase !== "ready") {
+      setReadiness(INITIAL_READINESS);
+      return;
+    }
+
+    const controller = new AbortController();
+    const startedAt = Date.now();
+
+    const checkReadiness = async () => {
+      let attempt = 0;
+      let retryMessage: string | null = null;
+
+      while (!controller.signal.aborted) {
+        attempt += 1;
+        setReadiness({
+          phase: attempt === 1 ? "checking" : "retrying",
+          attempt,
+          message: retryMessage,
+        });
+
+        try {
+          await transport.request<ProjectConfiguration>(API_ENDPOINTS.configuration, {
+            method: "GET",
+            signal: controller.signal,
+          });
+          if (!controller.signal.aborted) {
+            setReadiness({ phase: "ready", attempt, message: null });
+          }
+          return;
+        } catch (error) {
+          if (controller.signal.aborted) return;
+
+          if (!isRetryableStartupError(error)) {
+            setReadiness({
+              phase: "error",
+              attempt,
+              message: terminalStartupMessage(error),
+            });
+            return;
+          }
+
+          const elapsedMs = Date.now() - startedAt;
+          if (elapsedMs >= STARTUP_TIMEOUT_MS) {
+            setReadiness({
+              phase: "error",
+              attempt,
+              message: "The Binance API did not become ready within "
+                + durationLabel(STARTUP_TIMEOUT_MS)
+                + ".",
+            });
+            return;
+          }
+
+          retryMessage = "The Binance API or its data models are not ready yet.";
+          setReadiness({ phase: "retrying", attempt, message: retryMessage });
+
+          try {
+            await waitForRetry(
+              Math.min(STARTUP_RETRY_DELAY_MS, STARTUP_TIMEOUT_MS - elapsedMs),
+              controller.signal,
+            );
+          } catch {
+            return;
+          }
+        }
+      }
+    };
+
+    void checkReadiness();
+    return () => controller.abort();
+  }, [retryToken, transport, transportPhase]);
+
+  useEffect(() => {
+    if (readiness.phase === "ready" && requiresReadinessRestart(fastApiStatus)) {
+      setReadiness({ phase: "checking", attempt: 0, message: null });
+      setRetryToken((value) => value + 1);
+    }
+  }, [fastApiStatus, readiness.phase]);
+
+  const retry = useCallback(() => {
+    setReadiness({ phase: "checking", attempt: 0, message: null });
+    setRetryToken((value) => value + 1);
+  }, []);
+
+  return { ...readiness, retry };
+}
+
+function startupStages(
+  snapshot: TransportSnapshot,
+  readiness: ApplicationReadiness,
+): ProgressStageDefinition[] {
+  const transportReady = snapshot.phase === "ready";
+  const apiStatus: ProgressStageDefinition["status"] = readiness.phase === "ready"
+    ? "complete"
+    : readiness.phase === "error"
+      ? "error"
+      : transportReady
+        ? "active"
+        : "pending";
+
+  return [
+    {
+      id: "command-center-session",
+      label: "Command Center session",
+      description: transportReady
+        ? "The embedded application session is connected."
+        : transportMessage(snapshot),
+      status: snapshot.phase === "error" ? "error" : transportReady ? "complete" : "active",
+    },
+    {
+      id: "binance-api-readiness",
+      label: "Binance API and data models",
+      description: readiness.phase === "ready"
+        ? "The API responded and the Binance data models are available."
+        : readiness.message ?? "Checking the API and its data-model attachments.",
+      status: apiStatus,
+      statusLabel: readiness.phase === "retrying" ? "Retrying" : undefined,
+    },
+  ];
+}
+
+function startupFeedbackState(
+  snapshot: TransportSnapshot,
+  readiness: ApplicationReadiness,
+): ApplicationStatusScreenState {
+  if (snapshot.phase === "error" || readiness.phase === "error") return "error";
+  if (readiness.phase === "retrying" || snapshot.fastApiState?.status === "runtime-starting") {
+    return "retrying";
+  }
+  return "loading";
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<TransportSnapshot>({ phase: "initializing", context: null, fastApiState: null, error: null });
   const [transport, setTransport] = useState<ApiTransport | null>(null);
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [route, setRoute] = useState<RouteId>(() => routeFromPath(window.location.pathname));
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
@@ -140,12 +352,28 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    setSnapshot({ phase: "initializing", context: null, fastApiState: null, error: null });
+    setTransport(null);
     const connection = createApplicationTransport(setSnapshot);
     setTransport(connection.transport);
     return connection.dispose;
-  }, []);
+  }, [connectionAttempt]);
+
+  const readiness = useApplicationReadiness(
+    transport,
+    snapshot.phase,
+    snapshot.fastApiState?.status,
+  );
 
   useEffect(() => { const update = () => { setRoute(routeFromPath(window.location.pathname)); setDetail(null); }; window.addEventListener("popstate", update); return () => window.removeEventListener("popstate", update); }, []);
+
+  const retryStartup = useCallback(() => {
+    if (snapshot.phase === "error") {
+      setConnectionAttempt((value) => value + 1);
+      return;
+    }
+    readiness.retry();
+  }, [readiness.retry, snapshot.phase]);
 
   const navigate = useCallback((nextRoute: RouteId) => { const pathname = ROUTES[nextRoute]; window.history.pushState({}, "", pathname); setRoute(nextRoute); setDetail(null); setNavigationOpen(false); }, []);
   const onNavigate = useCallback((intent: NavigationIntent) => { if (intent.destinationId === "documentation") { window.location.assign("/docs/"); return; } navigate(intent.destinationId as RouteId); }, [navigate]);
@@ -166,8 +394,32 @@ export default function App() {
     return <PortfoliosList {...common} onOpen={(item: PortfolioConfiguration) => openDetail(item)} />;
   }, [openDetail, refreshKey, route, transport]);
 
-  if (snapshot.phase !== "ready" || !transport) {
-    return <ApplicationStatusScreen state={snapshot.phase === "error" ? "error" : "loading"} eyebrow="Binance Connectors" title={snapshot.phase === "error" ? "Connection unavailable" : "Connecting to Command Center"} message={transportMessage(snapshot)} />;
+  if (snapshot.phase !== "ready" || !transport || readiness.phase !== "ready") {
+    const failed = snapshot.phase === "error" || readiness.phase === "error";
+    const message = snapshot.phase !== "ready"
+      ? transportMessage(snapshot)
+      : readiness.phase === "error"
+        ? readiness.message
+        : "The application will open when the API and Binance data models are ready.";
+    const notice = readiness.phase === "retrying"
+      ? (readiness.message ?? "The backend is still starting.")
+        + " Retrying automatically in "
+        + durationLabel(STARTUP_RETRY_DELAY_MS)
+        + "."
+      : undefined;
+
+    return (
+      <ApplicationStatusScreen
+        action={failed ? { label: "Retry startup", onSelect: retryStartup } : undefined}
+        eyebrow={failed ? "Binance Connectors unavailable" : "Binance Connectors startup"}
+        message={message}
+        notice={notice}
+        stages={startupStages(snapshot, readiness)}
+        state={startupFeedbackState(snapshot, readiness)}
+        title={failed ? "Application could not start" : "Preparing Binance Connectors"}
+        variant="viewport"
+      />
+    );
   }
 
   return <div className="app-shell">

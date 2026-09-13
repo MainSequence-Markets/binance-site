@@ -49,6 +49,99 @@ async function fulfill(route: Route) {
 
 async function mockApi(page: Page) { await page.route("http://127.0.0.1:8321/**", fulfill); }
 
+test("keeps resource views unmounted until the API and data models are ready", async ({ page }) => {
+  let releaseConfiguration!: () => void;
+  const configurationReady = new Promise<void>((resolve) => {
+    releaseConfiguration = resolve;
+  });
+
+  await page.route("http://127.0.0.1:8321/**", async (route) => {
+    if (new URL(route.request().url()).pathname === "/v1/project-state/configuration") {
+      await configurationReady;
+    }
+    return fulfill(route);
+  });
+  await page.goto("/assets");
+
+  const statusScreen = page.locator("[data-cc-application-status-screen]");
+  await expect(statusScreen).toBeVisible();
+  await expect(statusScreen).toContainText("Preparing Binance Connectors");
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toHaveCount(0);
+
+  releaseConfiguration();
+
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
+  await expect(statusScreen).toHaveCount(0);
+});
+
+test("retries a transient startup failure without showing the resource error", async ({ page }) => {
+  let attempts = 0;
+  let releaseSuccessfulRetry!: () => void;
+  const successfulRetryReady = new Promise<void>((resolve) => {
+    releaseSuccessfulRetry = resolve;
+  });
+
+  await page.route("http://127.0.0.1:8321/**", async (route) => {
+    if (new URL(route.request().url()).pathname === "/v1/project-state/configuration") {
+      attempts += 1;
+      if (attempts === 1) {
+        return route.fulfill({
+          status: 503,
+          json: {
+            detail: {
+              code: "dependency_unavailable",
+              message: "The operation could not be completed by a required service.",
+              retryable: true,
+            },
+          },
+        });
+      }
+      await successfulRetryReady;
+    }
+    return fulfill(route);
+  });
+  await page.goto("/assets");
+
+  const statusScreen = page.locator("[data-cc-application-status-screen]");
+  await expect(statusScreen).toContainText("Retrying automatically");
+  await expect(statusScreen).not.toContainText(
+    "The operation could not be completed by a required service.",
+  );
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toHaveCount(0);
+  await expect.poll(() => attempts).toBeGreaterThanOrEqual(2);
+
+  releaseSuccessfulRetry();
+
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
+});
+
+test("stops bounded startup retries and recovers through the manual action", async ({ page }) => {
+  let ready = false;
+
+  await page.route("http://127.0.0.1:8321/**", async (route) => {
+    if (
+      new URL(route.request().url()).pathname === "/v1/project-state/configuration"
+      && !ready
+    ) {
+      return route.fulfill({
+        status: 503,
+        json: { detail: { message: "Dependency unavailable.", retryable: true } },
+      });
+    }
+    return fulfill(route);
+  });
+  await page.goto("/assets");
+
+  const retryButton = page.getByRole("button", { name: "Retry startup" });
+  await expect(retryButton).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toHaveCount(0);
+
+  ready = true;
+  await retryButton.click();
+
+  await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
+});
+
 test("lists registered Binance assets and opens the planned registration flow", async ({ page }) => {
   await mockApi(page); await page.goto("/assets");
   await expect(page.getByText("Registered Binance assets", { exact: true })).toBeVisible();
