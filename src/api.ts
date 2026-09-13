@@ -173,7 +173,7 @@ export interface Universe {
   denomination: string;
   exclude_stablecoins: boolean;
   excluded_currency_symbols: string[];
-  is_active: boolean;
+  is_locked: boolean;
   asset_count: number;
   asset_category: { uid?: string; unique_identifier?: string; display_name?: string };
   created_at: string;

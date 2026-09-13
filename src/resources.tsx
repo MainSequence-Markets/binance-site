@@ -90,8 +90,9 @@ interface ListProps<T> {
 }
 
 const universeRowActions: readonly ResourceDiscoveredRowAction<Universe>[] = [
-  { id: "activate", actionId: "activate", label: "Activate", disabled: (item) => item.is_active },
-  { id: "deactivate", actionId: "deactivate", label: "Deactivate", disabled: (item) => !item.is_active },
+  { id: "run", actionId: "run", label: "Populate assets", disabled: (item) => item.is_locked },
+  { id: "lock", actionId: "lock", label: "Lock", disabled: (item) => item.is_locked },
+  { id: "unlock", actionId: "unlock", label: "Unlock", disabled: (item) => !item.is_locked },
   { id: "remove", actionId: "remove", label: "Remove", tone: "danger" },
 ];
 
@@ -185,7 +186,7 @@ export function UniversesList({ transport, refreshKey, onCreate, onOpen }: ListP
       { id: "name", header: "Universe", sortableKey: "display_name", getValue: (item) => item.display_name, renderCell: (item) => <ResourceIconLabelCell icon={<Boxes size={17} />} label={item.display_name} meta={`${item.provider} · top ${item.top_n}`} /> },
       { id: "assets", header: "Assets", getValue: (item) => item.asset_count },
       { id: "denomination", header: "Market cap", getValue: (item) => item.denomination },
-      { id: "active", header: "Status", getValue: (item) => item.is_active, renderCell: (item) => <ResourceStatusCell label={item.is_active ? "Active" : "Inactive"} tone={item.is_active ? "success" : "neutral"} /> },
+      { id: "locked", header: "Status", getValue: (item) => item.is_locked, renderCell: (item) => <ResourceStatusCell label={item.is_locked ? "Locked" : "Unlocked"} tone={item.is_locked ? "neutral" : "success"} /> },
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
@@ -197,7 +198,7 @@ export function SignalsList({ transport, refreshKey, onCreate, onOpen }: ListPro
     id: "binance-market-cap-signals",
     label: "Market-cap signals",
     itemLabel: "signal Job",
-    description: "Scheduled market-cap weighting signals sourced from active Binance Universes.",
+    description: "Scheduled market-cap weighting signals sourced from unlocked Binance Universes.",
     getId: (item: SignalConfiguration) => item.uid,
     adapter: adapter<SignalConfiguration>(transport, API_ENDPOINTS.signalJobs, API_ENDPOINTS.signalJobDiscovery, (uid) => `${API_ENDPOINTS.signalJobs}/${encodeURIComponent(uid)}`, "name"),
     columns: [

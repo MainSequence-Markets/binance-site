@@ -4,7 +4,7 @@ import {
   type ProgressStageDefinition,
 } from "@dev-mainsequence/command-center-sdk/feedback";
 import {
-  ApplicationNavigationShell,
+  ApplicationNavigationPanel,
   type NavigationApplicationDefinition,
   type NavigationIntent,
 } from "@dev-mainsequence/command-center-sdk/navigation";
@@ -20,6 +20,7 @@ import {
   CircleDollarSign,
   Database,
   Landmark,
+  Menu,
   PackageSearch,
   RadioTower,
 } from "lucide-react";
@@ -112,11 +113,10 @@ const NAVIGATION: NavigationApplicationDefinition = {
   ],
 };
 
-const NAVIGATION_APPLICATIONS = [NAVIGATION] as const;
 const COMPACT_NAVIGATION_QUERY = "(max-width: 767px)";
 
-function initialOpenApplicationId(): string | null {
-  return window.matchMedia(COMPACT_NAVIGATION_QUERY).matches ? null : NAVIGATION.id;
+function isCompactNavigationViewport(): boolean {
+  return window.matchMedia(COMPACT_NAVIGATION_QUERY).matches;
 }
 
 function routeFromPath(pathname: string): RouteId {
@@ -356,7 +356,8 @@ export default function App() {
   const [transport, setTransport] = useState<ApiTransport | null>(null);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [route, setRoute] = useState<RouteId>(() => routeFromPath(window.location.pathname));
-  const [openApplicationId, setOpenApplicationId] = useState<string | null>(initialOpenApplicationId);
+  const [compactNavigation, setCompactNavigation] = useState(isCompactNavigationViewport);
+  const [navigationOpen, setNavigationOpen] = useState(() => !isCompactNavigationViewport());
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const [detail, setDetail] = useState<{ kind: DetailKind; uid: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -376,6 +377,15 @@ export default function App() {
   );
 
   useEffect(() => { const update = () => { setRoute(routeFromPath(window.location.pathname)); setDetail(null); }; window.addEventListener("popstate", update); return () => window.removeEventListener("popstate", update); }, []);
+  useEffect(() => {
+    const media = window.matchMedia(COMPACT_NAVIGATION_QUERY);
+    const update = () => {
+      setCompactNavigation(media.matches);
+      setNavigationOpen(!media.matches);
+    };
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
 
   const retryStartup = useCallback(() => {
     if (snapshot.phase === "error") {
@@ -390,7 +400,7 @@ export default function App() {
     window.history.pushState({}, "", pathname);
     setRoute(nextRoute);
     setDetail(null);
-    if (window.matchMedia(COMPACT_NAVIGATION_QUERY).matches) setOpenApplicationId(null);
+    if (window.matchMedia(COMPACT_NAVIGATION_QUERY).matches) setNavigationOpen(false);
   }, []);
   const onNavigate = useCallback((intent: NavigationIntent) => { if (intent.destinationId === "documentation") { window.location.assign("/docs/"); return; } navigate(intent.destinationId as RouteId); }, [navigate]);
   const changed = useCallback(() => { setRefreshKey((value) => value + 1); }, []);
@@ -438,23 +448,29 @@ export default function App() {
     );
   }
 
-  return <ApplicationNavigationShell
-    activeApplicationId={NAVIGATION.id}
-    activeDestinationId={route}
-    applications={NAVIGATION_APPLICATIONS}
-    collapsed
-    contentClassName="app-main"
-    onNavigate={onNavigate}
-    onOpenApplicationChange={setOpenApplicationId}
-    openApplicationId={openApplicationId}
-    panelWidth="17rem"
-    showDestinationDescriptions
-  >
-    <ApplicationPage maxWidth="full">
-      <ApplicationPageStack>
-        {detail ? <DetailView {...detail} transport={transport} onBack={() => setDetail(null)} onChanged={changed} /> : content}
-      </ApplicationPageStack>
-    </ApplicationPage>
-    {createKind ? <CreateDialog kind={createKind} transport={transport} onClose={() => setCreateKind(null)} onCreated={created} /> : null}
-  </ApplicationNavigationShell>;
+  return <div className="app-shell">
+    {navigationOpen ? <ApplicationNavigationPanel
+      activeDestinationId={route}
+      application={NAVIGATION}
+      className="app-navigation"
+      onClose={compactNavigation ? () => setNavigationOpen(false) : undefined}
+      onNavigate={onNavigate}
+      panelWidth="17rem"
+      showDestinationDescriptions
+    /> : null}
+    <main className="app-main">
+      {compactNavigation && !navigationOpen ? <button
+        aria-label="Open Binance Connectors navigation"
+        className="icon-button mobile-navigation-trigger"
+        onClick={() => setNavigationOpen(true)}
+        type="button"
+      ><Menu aria-hidden="true" size={18} /></button> : null}
+      <ApplicationPage maxWidth="full">
+        <ApplicationPageStack>
+          {detail ? <DetailView {...detail} transport={transport} onBack={() => setDetail(null)} onChanged={changed} /> : content}
+        </ApplicationPageStack>
+      </ApplicationPage>
+      {createKind ? <CreateDialog kind={createKind} transport={transport} onClose={() => setCreateKind(null)} onCreated={created} /> : null}
+    </main>
+  </div>;
 }

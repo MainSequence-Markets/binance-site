@@ -1,6 +1,6 @@
 # Signals and portfolios
 
-Signals select an active Universe and automatically consume the Binance connector's single
+Signals select an unlocked Universe and automatically consume the Binance connector's single
 canonical market-cap dataset. Operators never enter a market-cap MetaTable UID.
 
 Portfolios select a reusable Binance bars configuration. That domain resource resolves the shared
@@ -9,7 +9,7 @@ table UIDs out of user forms and stored portfolio configuration.
 
 ## Market-cap signals
 
-A signal configuration combines an active Universe, weighting method, forward-fill bound, and a
+A signal configuration combines an unlocked Universe, weighting method, forward-fill bound, and a
 Main Sequence Job schedule. The backend resolves the one canonical market-cap dataset. Running the
 signal publishes a timestamped normalized weight matrix keyed by base-currency Asset.
 

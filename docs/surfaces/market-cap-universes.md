@@ -20,5 +20,15 @@ base-currency Assets, not trading pairs. This keeps market-cap ranking independe
 currency later selected by a portfolio.
 
 Use **Plan refresh** to inspect a source run and **Refresh membership** to register missing base
-currencies and materialize the category. Inactive Universes cannot be executed. The list supports
-the backend-discovered activate, deactivate, and remove actions.
+currencies and materialize the category. Locked Universes cannot be executed.
+
+The list also exposes the backend-discovered **Populate assets** action. Its **Execute population**
+option is enabled by default: confirmation registers any missing base-currency Assets, replaces the
+linked Asset Category membership, and publishes the same market-cap observations. Clear that option
+to perform a read-only plan instead. A newly created Universe showing zero assets is registered but
+has not yet completed an executing population Run.
+
+The list exposes backend-discovered **Lock**, **Unlock**, and **Remove** actions. The monitor reads
+`is_locked` directly: an unlocked Universe can run **Populate assets** or **Lock**, while a locked
+Universe keeps its existing membership and offers **Unlock**. Locking does not delete membership,
+observations, configurations, results, or Job definitions.
