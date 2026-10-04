@@ -13,12 +13,12 @@ import {
   ApplicationPageStack,
 } from "@dev-mainsequence/command-center-sdk/layout";
 import {
-  BadgeDollarSign,
   BookOpen,
   Boxes,
   CalendarClock,
   CircleDollarSign,
   Database,
+  GitBranch,
   Landmark,
   Menu,
   PackageSearch,
@@ -33,12 +33,12 @@ import {
   type ApiTransport,
   type Asset,
   type BarConfiguration,
+  type DerivedUniverse,
   type PortfolioConfiguration,
   type ProjectConfiguration,
   type RebalanceConfiguration,
   type SignalConfiguration,
   type Universe,
-  type UniverseSource,
 } from "./api";
 import { DetailView, type DetailKind } from "./details";
 import { CreateDialog, type CreateKind } from "./forms";
@@ -46,22 +46,22 @@ import {
   AccountsList,
   AssetsList,
   BarsList,
+  DerivedUniversesList,
   PortfoliosList,
   RebalancesList,
   SignalsList,
   UniversesList,
-  UniverseSourcesList,
 } from "./resources";
 import { createApplicationTransport, type TransportSnapshot } from "./transport";
 
-type RouteId = "assets" | "accounts" | "bars" | "sources" | "universes" | "signals" | "rebalances" | "portfolios";
+type RouteId = "assets" | "accounts" | "bars" | "universes" | "derived-universes" | "signals" | "rebalances" | "portfolios";
 
 const ROUTES: Record<RouteId, string> = {
   assets: "/assets",
   accounts: "/accounts",
   bars: "/bar-configurations",
-  sources: "/universe-sources",
   universes: "/universes",
+  "derived-universes": "/derived-universes",
   signals: "/signals",
   rebalances: "/rebalance-configurations",
   portfolios: "/portfolios",
@@ -90,10 +90,10 @@ const NAVIGATION: NavigationApplicationDefinition = {
     },
     {
       id: "universe-workflow",
-      label: "Market-cap Universe",
+      label: "Universes and signals",
       destinations: [
-        { id: "sources", label: "Universe Sources", href: ROUTES.sources, icon: BadgeDollarSign, description: "Configure ranked market-cap inputs" },
-        { id: "universes", label: "Universes", href: ROUTES.universes, icon: Boxes, description: "Materialize base-currency membership" },
+        { id: "universes", label: "Universes", href: ROUTES.universes, icon: Boxes, description: "Manage currency memberships" },
+        { id: "derived-universes", label: "Derived Universes", href: ROUTES["derived-universes"], icon: GitBranch, description: "Bridge currencies to held Assets" },
         { id: "signals", label: "Market-cap Signals", href: ROUTES.signals, icon: RadioTower, description: "Publish normalized weights" },
       ],
     },
@@ -122,7 +122,8 @@ function isCompactNavigationViewport(): boolean {
 function routeFromPath(pathname: string): RouteId {
   if (pathname.startsWith(ROUTES.accounts)) return "accounts";
   if (pathname.startsWith(ROUTES.bars)) return "bars";
-  if (pathname.startsWith(ROUTES.sources)) return "sources";
+  if (pathname.startsWith("/universe-sources")) return "universes";
+  if (pathname.startsWith(ROUTES["derived-universes"])) return "derived-universes";
   if (pathname.startsWith(ROUTES.universes)) return "universes";
   if (pathname.startsWith(ROUTES.signals)) return "signals";
   if (pathname.startsWith(ROUTES.rebalances)) return "rebalances";
@@ -131,7 +132,7 @@ function routeFromPath(pathname: string): RouteId {
 }
 
 function createKindForRoute(route: RouteId): CreateKind {
-  return route === "assets" ? "asset" : route === "accounts" ? "account" : route === "bars" ? "bars" : route === "sources" ? "source" : route === "universes" ? "universe" : route === "signals" ? "signal" : route === "rebalances" ? "rebalance" : "portfolio";
+  return route === "assets" ? "asset" : route === "accounts" ? "account" : route === "bars" ? "bars" : route === "universes" ? "universe" : route === "derived-universes" ? "derived-universe" : route === "signals" ? "signal" : route === "rebalances" ? "rebalance" : "portfolio";
 }
 
 function detailKindForRoute(route: RouteId): DetailKind {
@@ -156,7 +157,6 @@ interface ApplicationReadiness {
 }
 
 const STARTUP_RETRY_DELAY_MS = import.meta.env.MODE === "e2e" ? 100 : 30_000;
-const STARTUP_TIMEOUT_MS = import.meta.env.MODE === "e2e" ? 1_200 : 10 * 60_000;
 const INITIAL_READINESS: ApplicationReadiness = { phase: "idle", attempt: 0, message: null };
 
 function durationLabel(durationMs: number): string {
@@ -225,7 +225,6 @@ function useApplicationReadiness(
     }
 
     const controller = new AbortController();
-    const startedAt = Date.now();
 
     const checkReadiness = async () => {
       let attempt = 0;
@@ -260,26 +259,11 @@ function useApplicationReadiness(
             return;
           }
 
-          const elapsedMs = Date.now() - startedAt;
-          if (elapsedMs >= STARTUP_TIMEOUT_MS) {
-            setReadiness({
-              phase: "error",
-              attempt,
-              message: "The Binance API did not become ready within "
-                + durationLabel(STARTUP_TIMEOUT_MS)
-                + ".",
-            });
-            return;
-          }
-
           retryMessage = "The Binance API or its data models are not ready yet.";
           setReadiness({ phase: "retrying", attempt, message: retryMessage });
 
           try {
-            await waitForRetry(
-              Math.min(STARTUP_RETRY_DELAY_MS, STARTUP_TIMEOUT_MS - elapsedMs),
-              controller.signal,
-            );
+            await waitForRetry(STARTUP_RETRY_DELAY_MS, controller.signal);
           } catch {
             return;
           }
@@ -376,7 +360,14 @@ export default function App() {
     snapshot.fastApiState?.status,
   );
 
-  useEffect(() => { const update = () => { setRoute(routeFromPath(window.location.pathname)); setDetail(null); }; window.addEventListener("popstate", update); return () => window.removeEventListener("popstate", update); }, []);
+  useEffect(() => {
+    if (window.location.pathname.startsWith("/universe-sources")) {
+      window.history.replaceState({}, "", ROUTES.universes);
+    }
+    const update = () => { setRoute(routeFromPath(window.location.pathname)); setDetail(null); };
+    window.addEventListener("popstate", update);
+    return () => window.removeEventListener("popstate", update);
+  }, []);
   useEffect(() => {
     const media = window.matchMedia(COMPACT_NAVIGATION_QUERY);
     const update = () => {
@@ -413,8 +404,8 @@ export default function App() {
     if (route === "assets") return <AssetsList {...common} onOpen={(item: Asset) => openDetail(item)} />;
     if (route === "accounts") return <AccountsList {...common} onOpen={(item: Account) => openDetail(item)} />;
     if (route === "bars") return <BarsList {...common} onOpen={(item: BarConfiguration) => openDetail(item)} />;
-    if (route === "sources") return <UniverseSourcesList {...common} onOpen={(item: UniverseSource) => openDetail(item)} />;
     if (route === "universes") return <UniversesList {...common} onOpen={(item: Universe) => openDetail(item)} />;
+    if (route === "derived-universes") return <DerivedUniversesList {...common} onOpen={(item: DerivedUniverse) => openDetail(item)} />;
     if (route === "signals") return <SignalsList {...common} onOpen={(item: SignalConfiguration) => openDetail(item)} />;
     if (route === "rebalances") return <RebalancesList {...common} onOpen={(item: RebalanceConfiguration) => openDetail(item)} />;
     return <PortfoliosList {...common} onOpen={(item: PortfolioConfiguration) => openDetail(item)} />;
@@ -429,7 +420,7 @@ export default function App() {
         : "The application will open when the API and Binance data models are ready.";
     const notice = readiness.phase === "retrying"
       ? (readiness.message ?? "The backend is still starting.")
-        + " Retrying automatically in "
+        + " Retrying automatically every "
         + durationLabel(STARTUP_RETRY_DELAY_MS)
         + "."
       : undefined;

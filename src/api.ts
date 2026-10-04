@@ -3,6 +3,7 @@ export const API_ENDPOINTS = {
   configuration: "/v1/project-state/configuration",
   capabilities: "/v1/project-state/capabilities",
   assets: "/v1/assets",
+  currencyAssets: "/v1/assets/currencies",
   assetDiscovery: "/v1/assets/discovery",
   assetRegistrationOperations: "/v1/assets/registration/operations",
   accounts: "/v1/accounts",
@@ -10,10 +11,10 @@ export const API_ENDPOINTS = {
   accountSecretReferences: "/v1/accounts/secret-references",
   barConfigurations: "/v1/market-data/bar-configurations",
   barConfigurationDiscovery: "/v1/market-data/bar-configurations/discovery",
-  universeSources: "/v1/universe-sources",
-  universeSourceDiscovery: "/v1/universe-sources/discovery",
   universes: "/v1/universes",
   universeDiscovery: "/v1/universes/discovery",
+  derivedUniverses: "/v1/derived-universes",
+  derivedUniverseDiscovery: "/v1/derived-universes/discovery",
   signalJobs: "/v1/signal-jobs",
   signalJobDiscovery: "/v1/signal-jobs/discovery",
   rebalanceConfigurations: "/v1/portfolio-rebalance-configurations",
@@ -147,23 +148,8 @@ export interface BarConfigurationResolution {
   columns: string[];
 }
 
-export interface UniverseSource {
-  uid: string;
-  name: string;
-  source_kind: "market_cap";
-  provider: "coinlore";
-  top_n: number;
-  denomination: "USD";
-  exclude_stablecoins: boolean;
-  excluded_currency_symbols: string[];
-  enabled: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface Universe {
   uid: string;
-  source_uid: string;
   asset_category_uid: string;
   display_name: string;
   name: string;
@@ -178,6 +164,39 @@ export interface Universe {
   asset_category: { uid?: string; unique_identifier?: string; display_name?: string };
   created_at: string;
   updated_at: string;
+}
+
+export interface DerivedUniverse {
+  uid: string;
+  name: string;
+  display_name: string;
+  source_universe_uid: string;
+  target_type: "base_currency" | "usdm_perpetual";
+  valuation_quote_asset_uid: string | null;
+  asset_category_uid: string;
+  asset_count: number;
+  mapping_count: number;
+  asset_category: { uid?: string; unique_identifier?: string; display_name?: string };
+  is_locked: boolean;
+  last_materialized_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DerivedUniverseMapping {
+  uid: string;
+  derived_universe_uid: string;
+  source_asset_identifier: string;
+  target_asset_identifier: string;
+  provider_rank: number;
+  is_active: boolean;
+  binance_symbol: string | null;
+  contract_size: number | null;
+  quantity_step: number | null;
+  contract_unit: string | null;
+  settlement_asset_identifier: string | null;
+  execution_terms_revision: string | null;
+  selected_at: string;
 }
 
 export type ScheduleType = "interval" | "crontab";
@@ -205,6 +224,7 @@ export interface SignalConfiguration {
   name: string;
   description: string | null;
   universe_uid: string;
+  derived_universe_uid: string | null;
   weighting_method: "market_cap";
   maximum_forward_fill_seconds: number;
   job_uid: string | null;
@@ -277,8 +297,8 @@ export interface PortfolioConfiguration {
   updated_at: string;
 }
 
-export interface PortfolioExposureCapability {
-  value: "spot_currency" | "usdm_perpetual";
+export interface DerivedUniverseTargetCapability {
+  value: "base_currency" | "usdm_perpetual";
   label: string;
   availability: "available" | "blocked";
   requires_initial_nav: boolean;
@@ -289,7 +309,8 @@ export interface PortfolioExposureCapability {
 }
 
 export interface PortfolioCapabilities {
-  exposure_types: PortfolioExposureCapability[];
+  portfolio_exposure_is_inferred: true;
+  derived_universe_target_types: DerivedUniverseTargetCapability[];
   user_supplied_time_index_meta_table_uids: false;
 }
 

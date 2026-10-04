@@ -11,11 +11,11 @@ import {
   type ResourceDiscoveredRowAction,
 } from "@dev-mainsequence/command-center-sdk/views";
 import {
-  BadgeDollarSign,
   Boxes,
   CalendarClock,
   CircleDollarSign,
   Database,
+  GitBranch,
   PackageSearch,
   RadioTower,
   WalletCards,
@@ -29,12 +29,12 @@ import {
   type ApiTransport,
   type Asset,
   type BarConfiguration,
+  type DerivedUniverse,
   type PortfolioConfiguration,
   type RebalanceConfiguration,
   type ResourceCollection,
   type SignalConfiguration,
   type Universe,
-  type UniverseSource,
 } from "./api";
 
 function withQuery(path: string, query?: Readonly<Record<string, unknown>>): string {
@@ -90,10 +90,10 @@ interface ListProps<T> {
 }
 
 const universeRowActions: readonly ResourceDiscoveredRowAction<Universe>[] = [
-  { id: "run", actionId: "run", label: "Populate assets", disabled: (item) => item.is_locked },
+  { id: "run", actionId: "run", label: "Populate assets", disabled: (item) => item.is_locked || item.source_kind === "stablecoins" },
   { id: "lock", actionId: "lock", label: "Lock", disabled: (item) => item.is_locked },
   { id: "unlock", actionId: "unlock", label: "Unlock", disabled: (item) => !item.is_locked },
-  { id: "remove", actionId: "remove", label: "Remove", tone: "danger" },
+  { id: "remove", actionId: "remove", label: "Remove", tone: "danger", disabled: (item) => item.source_kind === "stablecoins" },
 ];
 
 export function AssetsList({ transport, refreshKey, onCreate, onOpen }: ListProps<Asset>) {
@@ -154,38 +154,18 @@ export function BarsList({ transport, refreshKey, onCreate, onOpen }: ListProps<
   return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search bars configurations" primaryActions={[{ id: "create", label: "New bars configuration", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
-export function UniverseSourcesList({ transport, refreshKey, onCreate, onOpen }: ListProps<UniverseSource>) {
-  const definition = useMemo(() => defineResourceApplication({
-    id: "binance-universe-sources",
-    label: "Market-cap universe sources",
-    itemLabel: "universe source",
-    description: "Provider configuration that turns CoinLore market-cap rankings into reusable Universe membership.",
-    getId: (item: UniverseSource) => item.uid,
-    adapter: adapter<UniverseSource>(transport, API_ENDPOINTS.universeSources, API_ENDPOINTS.universeSourceDiscovery, (uid) => `${API_ENDPOINTS.universeSources}/${encodeURIComponent(uid)}`, "name"),
-    columns: [
-      { id: "name", header: "Source", sortableKey: "name", getValue: (item) => item.name, renderCell: (item) => <ResourceIconLabelCell icon={<BadgeDollarSign size={17} />} label={item.name} meta={`${item.provider} · ${item.denomination}`} /> },
-      { id: "top", header: "Top N", sortableKey: "top_n", getValue: (item) => item.top_n },
-      { id: "stablecoins", header: "Stablecoins", getValue: (item) => item.exclude_stablecoins ? "Excluded" : "Included" },
-      { id: "excluded", header: "Excluded currencies", getValue: (item) => item.excluded_currency_symbols.join(", ") || "None" },
-      { id: "enabled", header: "Status", getValue: (item) => item.enabled, renderCell: (item) => <ResourceStatusCell label={item.enabled ? "Enabled" : "Disabled"} tone={item.enabled ? "success" : "neutral"} /> },
-      { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
-    ],
-  }), [transport]);
-  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search source or provider" primaryActions={[{ id: "create", label: "New source", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
-}
-
 export function UniversesList({ transport, refreshKey, onCreate, onOpen }: ListProps<Universe>) {
   const definition = useMemo(() => defineResourceApplication({
     id: "binance-universes",
     label: "Binance asset universes",
     itemLabel: "universe",
-    description: "Versioned base-currency membership driven by market cap, independent of the trading quote currency.",
+    description: "Market-cap Universes plus the user-maintained Stablecoins Universe used by quote-asset pickers.",
     getId: (item: Universe) => item.uid,
     adapter: adapter<Universe>(transport, API_ENDPOINTS.universes, API_ENDPOINTS.universeDiscovery, (uid) => `${API_ENDPOINTS.universes}/${encodeURIComponent(uid)}`, "display_name"),
     columns: [
-      { id: "name", header: "Universe", sortableKey: "display_name", getValue: (item) => item.display_name, renderCell: (item) => <ResourceIconLabelCell icon={<Boxes size={17} />} label={item.display_name} meta={`${item.provider} · top ${item.top_n}`} /> },
+      { id: "name", header: "Universe", sortableKey: "display_name", getValue: (item) => item.display_name, renderCell: (item) => <ResourceIconLabelCell icon={<Boxes size={17} />} label={item.display_name} meta={item.source_kind === "stablecoins" ? "User-maintained quote assets" : item.provider + " · top " + String(item.top_n)} /> },
       { id: "assets", header: "Assets", getValue: (item) => item.asset_count },
-      { id: "denomination", header: "Market cap", getValue: (item) => item.denomination },
+      { id: "denomination", header: "Source", getValue: (item) => item.source_kind === "stablecoins" ? "Manual membership" : item.denomination + " market cap" },
       { id: "locked", header: "Status", getValue: (item) => item.is_locked, renderCell: (item) => <ResourceStatusCell label={item.is_locked ? "Locked" : "Unlocked"} tone={item.is_locked ? "neutral" : "success"} /> },
       { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
@@ -193,12 +173,31 @@ export function UniversesList({ transport, refreshKey, onCreate, onOpen }: ListP
   return <ResourceListPage definition={definition} discoveredRowActions={universeRowActions} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search Universe or provider" primaryActions={[{ id: "create", label: "Create universe", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
+export function DerivedUniversesList({ transport, refreshKey, onCreate, onOpen }: ListProps<DerivedUniverse>) {
+  const definition = useMemo(() => defineResourceApplication({
+    id: "binance-derived-universes",
+    label: "Derived Universes",
+    itemLabel: "derived universe",
+    description: "Tracked bridges from ranked currency Universes to the exact currency or Binance USD-M perpetual Assets used downstream.",
+    getId: (item: DerivedUniverse) => item.uid,
+    adapter: adapter<DerivedUniverse>(transport, API_ENDPOINTS.derivedUniverses, API_ENDPOINTS.derivedUniverseDiscovery, (uid) => `${API_ENDPOINTS.derivedUniverses}/${encodeURIComponent(uid)}`, "name"),
+    columns: [
+      { id: "name", header: "Derived Universe", sortableKey: "name", getValue: (item) => item.name, renderCell: (item) => <ResourceIconLabelCell icon={<GitBranch size={17} />} label={item.display_name} meta={item.target_type === "usdm_perpetual" ? "USD-M perpetual Futures" : "Base currencies"} /> },
+      { id: "target_type", header: "Target", getValue: (item) => item.target_type, renderCell: (item) => item.target_type === "usdm_perpetual" ? "USD-M perpetual" : "Base currency" },
+      { id: "asset_count", header: "Assets", getValue: (item) => item.asset_count },
+      { id: "is_locked", header: "Status", getValue: (item) => item.is_locked, renderCell: (item) => <ResourceStatusCell label={item.is_locked ? "Locked" : "Unlocked"} tone={item.is_locked ? "neutral" : "success"} /> },
+      { id: "updated_at", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
+    ],
+  }), [transport]);
+  return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search Derived Universes" primaryActions={[{ id: "create", label: "Create Derived Universe", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
+}
+
 export function SignalsList({ transport, refreshKey, onCreate, onOpen }: ListProps<SignalConfiguration>) {
   const definition = useMemo(() => defineResourceApplication({
     id: "binance-market-cap-signals",
     label: "Market-cap signals",
     itemLabel: "signal Job",
-    description: "Scheduled market-cap weighting signals sourced from unlocked Binance Universes.",
+    description: "Scheduled market-cap weighting signals sourced from unlocked, materialized Derived Universes.",
     getId: (item: SignalConfiguration) => item.uid,
     adapter: adapter<SignalConfiguration>(transport, API_ENDPOINTS.signalJobs, API_ENDPOINTS.signalJobDiscovery, (uid) => `${API_ENDPOINTS.signalJobs}/${encodeURIComponent(uid)}`, "name"),
     columns: [

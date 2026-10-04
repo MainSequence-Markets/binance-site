@@ -25,8 +25,9 @@ Optional local variable:
 The router and resource views remain unmounted until the delegated transport can read
 `/v1/project-state/configuration`. That request proves both the FastAPI runtime and the Binance
 data-model attachments are usable; `/health` alone is only a liveness check. The application uses
-the Command Center SDK viewport status screen while connecting or retrying, retries transient
-failures every 30 seconds for up to 10 minutes, and then offers an explicit startup retry. A later
+the Command Center SDK viewport status screen while connecting or retrying, and retries transient
+failures every 30 seconds until the API and its data models become ready. Non-retryable authorization
+or release errors offer an explicit startup retry. A later
 runtime interruption returns the application to the readiness gate instead of leaking a resource
 request error into the active view.
 

@@ -18,7 +18,7 @@
     "build:docs": "npm run docs:sync && docusaurus build documentation --out-dir ../dist/docs"
   },
   "dependencies": {
-    "@dev-mainsequence/command-center-sdk": "^0.1.21",
+    "@dev-mainsequence/command-center-sdk": "^0.2.1",
     "lucide-react": "^0.500.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
