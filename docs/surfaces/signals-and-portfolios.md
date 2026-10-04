@@ -7,14 +7,26 @@ Portfolios select a reusable Binance bars configuration. That domain resource re
 bars TimeIndexMetaTable internally, matching the Alpaca control-surface pattern and keeping physical
 table UIDs out of user forms and stored portfolio configuration.
 
+## Scheduled runs
+
+The connector runs every signal on one shared signal Job and every portfolio on one shared
+portfolio Job. Both are declared in the connector's workflow file, which also sets their daily
+schedule (signals at 00:30 UTC, portfolios at 02:00 UTC) and their compute. The forms therefore ask
+only whether the configuration is included in its Job's scheduled run.
+
+The detail pages show the shared Job's schedule read-only. **Pause** leaves a configuration out of
+the scheduled run, and **Resume** includes it again. **Run now** starts one run at any time. A
+configuration created before the connector's push has created the Jobs shows its Job as
+provisioning until that push.
+
 ## Market-cap signals
 
-A signal configuration combines an unlocked Derived Universe, weighting method, forward-fill
-bound, and a Main Sequence Job schedule. The backend resolves the one canonical market-cap
-dataset. Running the signal publishes a timestamped normalized weight matrix keyed by the Derived
-Universe's target Assets.
+A signal configuration combines an unlocked Derived Universe, weighting method and forward-fill
+bound. The backend resolves the one canonical market-cap dataset. Running the signal publishes a
+timestamped normalized weight matrix keyed by the Derived Universe's target Assets.
 
-The detail view monitors latest weights and JobRuns and provides run, pause, and reconcile controls.
+The detail view monitors latest weights and JobRuns and provides run, pause or resume, and
+reconcile controls.
 
 ## Rebalance rules
 

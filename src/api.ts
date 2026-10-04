@@ -200,21 +200,23 @@ export interface DerivedUniverseMapping {
 }
 
 export type ScheduleType = "interval" | "crontab";
-export interface JobSettings {
-  schedule_type: ScheduleType;
+
+/**
+ * The Job that runs every configuration of one kind. binance-connectors declares it in its
+ * workflow file (its ADR 0018), so schedule and compute are read-only here.
+ */
+export interface RuntimeJob {
+  uid: string;
+  schedule_type: ScheduleType | null;
   schedule_every: number | null;
   schedule_period: "seconds" | "minutes" | "hours" | "days" | null;
   schedule_expression: string | null;
   schedule_timezone: string | null;
   schedule_start_time: string | null;
-  cpu_request: string;
-  memory_request: string;
-  max_runtime_seconds: number;
+  cpu_request: string | null;
+  memory_request: string | null;
+  max_runtime_seconds: number | null;
   spot: boolean;
-}
-
-export interface RuntimeJob extends JobSettings {
-  uid: string;
   image_status: string | null;
   automatic_deployment: boolean;
 }
@@ -227,6 +229,7 @@ export interface SignalConfiguration {
   derived_universe_uid: string | null;
   weighting_method: "market_cap";
   maximum_forward_fill_seconds: number;
+  scheduled: boolean;
   job_uid: string | null;
   signal_uid: string;
   job: RuntimeJob | null;
@@ -289,6 +292,7 @@ export interface PortfolioConfiguration {
   fail_on_missing_prices: boolean;
   commission_fee: number;
   rebalance_strategy: string;
+  scheduled: boolean;
   job_uid: string | null;
   job: RuntimeJob | null;
   latest_run_status: string | null;

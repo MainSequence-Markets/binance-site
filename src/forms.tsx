@@ -14,7 +14,6 @@ import {
   type AssetRegistrationOperation,
   type BarConfiguration,
   type DerivedUniverse,
-  type JobSettings,
   type PortfolioConfiguration,
   type RebalanceConfiguration,
   type ResourceCollection,
@@ -93,32 +92,8 @@ function useOptions<T>(transport: ApiTransport, endpoint: string, map: (item: T)
   return { items, options: items.map(map), loading, error };
 }
 
-const defaultJob = (): JobSettings => ({
-  schedule_type: "interval",
-  schedule_every: 1,
-  schedule_period: "days",
-  schedule_expression: null,
-  schedule_timezone: null,
-  schedule_start_time: null,
-  cpu_request: "0.25",
-  memory_request: "0.5",
-  max_runtime_seconds: 3600,
-  spot: false,
-});
-
-function JobFields({ value, onChange }: { value: JobSettings; onChange: (value: JobSettings) => void }) {
-  const set = <K extends keyof JobSettings>(key: K, next: JobSettings[K]) => onChange({ ...value, [key]: next });
-  return <fieldset className="form-section"><legend>Job schedule</legend><div className="form-grid form-grid--2">
-    <Field label="Schedule type"><select value={value.schedule_type} onChange={(event) => {
-      const schedule_type = event.target.value as JobSettings["schedule_type"];
-      onChange({ ...value, schedule_type, schedule_every: schedule_type === "interval" ? 1 : null, schedule_period: schedule_type === "interval" ? "days" : null, schedule_expression: schedule_type === "crontab" ? "0 0 * * *" : null, schedule_timezone: schedule_type === "crontab" ? "UTC" : null });
-    }}><option value="interval">Interval</option><option value="crontab">Crontab</option></select></Field>
-    {value.schedule_type === "interval" ? <><Field label="Every"><input type="number" min="1" value={value.schedule_every ?? 1} onChange={(event) => set("schedule_every", Number(event.target.value))} /></Field><Field label="Period"><select value={value.schedule_period ?? "days"} onChange={(event) => set("schedule_period", event.target.value as JobSettings["schedule_period"])}><option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option></select></Field></> : <><Field label="Cron expression"><input value={value.schedule_expression ?? ""} onChange={(event) => set("schedule_expression", event.target.value)} placeholder="0 0 * * *" /></Field><Field label="Timezone"><input value={value.schedule_timezone ?? ""} onChange={(event) => set("schedule_timezone", event.target.value)} placeholder="UTC" /></Field></>}
-    <Field label="CPU request"><input value={value.cpu_request} onChange={(event) => set("cpu_request", event.target.value)} /></Field>
-    <Field label="Memory request"><input value={value.memory_request} onChange={(event) => set("memory_request", event.target.value)} /></Field>
-    <Field label="Max runtime (seconds)"><input type="number" min="1" value={value.max_runtime_seconds} onChange={(event) => set("max_runtime_seconds", Number(event.target.value))} /></Field>
-    <label className="check-field"><input type="checkbox" checked={value.spot} onChange={(event) => set("spot", event.target.checked)} /><span>Allow spot compute capacity</span></label>
-  </div></fieldset>;
+function ScheduledField({ kind, value, onChange }: { kind: "signal" | "portfolio"; value: boolean; onChange: (value: boolean) => void }) {
+  return <label className="check-field"><input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} /><span>Include in the shared {kind} Job's daily scheduled run</span></label>;
 }
 
 function AssetForm({ transport, onClose, onCreated }: FormProps) {
@@ -269,9 +244,9 @@ function DerivedUniverseForm({ transport, onClose, onCreated }: FormProps) {
 
 function SignalForm({ transport, onClose, onCreated }: FormProps) {
   const derivedUniverses = useOptions<DerivedUniverse>(transport, API_ENDPOINTS.derivedUniverses, (item) => ({ value: item.uid, label: item.display_name, subtitle: `${item.asset_count} ${item.target_type === "usdm_perpetual" ? "Futures" : "currencies"}`, disabled: item.is_locked }));
-  const [name, setName] = useState("Daily market-cap signal"); const [description, setDescription] = useState(""); const [derivedUniverseUid, setDerivedUniverseUid] = useState<string | null>(null); const [fill, setFill] = useState(172800); const [job, setJob] = useState(defaultJob); const [pending, setPending] = useState(false); const [error, setError] = useState<string | null>(null);
-  async function submit(event: FormEvent) { event.preventDefault(); if (!derivedUniverseUid) return; setPending(true); setError(null); try { await createApiClient(transport).post<SignalConfiguration>(API_ENDPOINTS.signalJobs, { name, description: description || null, derived_universe_uid: derivedUniverseUid, weighting_method: "market_cap", maximum_forward_fill_seconds: fill, job }); onCreated(); } catch (value) { setError(message(value)); } finally { setPending(false); } }
-  return <form onSubmit={submit}><div className="dialog__body form-stack"><p className="dialog__intro">The signal reads market-cap observations from the source Universe and publishes weights for the Derived Universe's materialized target Assets.</p><Field label="Signal name"><input required value={name} onChange={(event) => setName(event.target.value)} /></Field><Field label="Description"><textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} /></Field><Field label="Unlocked Derived Universe"><ResourcePicker ariaLabel="Unlocked Derived Universe" fullWidth searchable loading={derivedUniverses.loading} options={derivedUniverses.options} value={derivedUniverseUid} onValueChange={setDerivedUniverseUid} placeholder="Select Derived Universe" /></Field><Field label="Maximum forward fill (seconds)"><input type="number" min="1" value={fill} onChange={(event) => setFill(Number(event.target.value))} /></Field><JobFields value={job} onChange={setJob} /><ErrorNotice error={error ?? derivedUniverses.error} /></div><Actions pending={pending} submitLabel="Create signal" disabled={!name.trim() || !derivedUniverseUid} onCancel={onClose} /></form>;
+  const [name, setName] = useState("Daily market-cap signal"); const [description, setDescription] = useState(""); const [derivedUniverseUid, setDerivedUniverseUid] = useState<string | null>(null); const [fill, setFill] = useState(172800); const [scheduled, setScheduled] = useState(true); const [pending, setPending] = useState(false); const [error, setError] = useState<string | null>(null);
+  async function submit(event: FormEvent) { event.preventDefault(); if (!derivedUniverseUid) return; setPending(true); setError(null); try { await createApiClient(transport).post<SignalConfiguration>(API_ENDPOINTS.signalJobs, { name, description: description || null, derived_universe_uid: derivedUniverseUid, weighting_method: "market_cap", maximum_forward_fill_seconds: fill, scheduled }); onCreated(); } catch (value) { setError(message(value)); } finally { setPending(false); } }
+  return <form onSubmit={submit}><div className="dialog__body form-stack"><p className="dialog__intro">The signal reads market-cap observations from the source Universe and publishes weights for the Derived Universe's materialized target Assets.</p><Field label="Signal name"><input required value={name} onChange={(event) => setName(event.target.value)} /></Field><Field label="Description"><textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} /></Field><Field label="Unlocked Derived Universe"><ResourcePicker ariaLabel="Unlocked Derived Universe" fullWidth searchable loading={derivedUniverses.loading} options={derivedUniverses.options} value={derivedUniverseUid} onValueChange={setDerivedUniverseUid} placeholder="Select Derived Universe" /></Field><Field label="Maximum forward fill (seconds)"><input type="number" min="1" value={fill} onChange={(event) => setFill(Number(event.target.value))} /></Field><ScheduledField kind="signal" value={scheduled} onChange={setScheduled} /><ErrorNotice error={error ?? derivedUniverses.error} /></div><Actions pending={pending} submitLabel="Create signal" disabled={!name.trim() || !derivedUniverseUid} onCancel={onClose} /></form>;
 }
 
 function RebalanceForm({ transport, onClose, onCreated }: FormProps) {
@@ -297,7 +272,7 @@ function PortfolioForm({ transport, onClose, onCreated }: FormProps) {
   const [staleness, setStaleness] = useState(86400);
   const [fee, setFee] = useState(0.00018);
   const [failMissing, setFailMissing] = useState(true);
-  const [job, setJob] = useState(defaultJob);
+  const [scheduled, setScheduled] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -333,7 +308,7 @@ function PortfolioForm({ transport, onClose, onCreated }: FormProps) {
         valuation_maximum_staleness_seconds: staleness,
         fail_on_missing_prices: failMissing,
         commission_fee: fee,
-        job,
+        scheduled,
       });
       onCreated();
     } catch (value) {
@@ -363,7 +338,7 @@ function PortfolioForm({ transport, onClose, onCreated }: FormProps) {
         <Field label="Commission fee"><input type="number" min="0" step="0.00001" value={fee} onChange={(event) => setFee(Number(event.target.value))} /></Field>
       </div>
       <label className="check-field"><input type="checkbox" checked={failMissing} onChange={(event) => setFailMissing(event.target.checked)} /><span>Fail when required prices are missing</span></label>
-      <JobFields value={job} onChange={setJob} />
+      <ScheduledField kind="portfolio" value={scheduled} onChange={setScheduled} />
       <ErrorNotice error={error ?? signals.error ?? derivedUniverses.error ?? rebalances.error ?? bars.error ?? assets.error} />
     </div>
     <Actions pending={pending} submitLabel="Create portfolio" disabled={!name.trim() || !signalUid || !rebalanceUid || !barsUid || !quoteAssetUid || (requiresInitialNav && initialNav <= 0)} onCancel={onClose} />

@@ -22,6 +22,7 @@ import {
   type PortfolioConfiguration,
   type RebalanceConfiguration,
   type ResourceCollection,
+  type RuntimeJob,
   type SignalConfiguration,
   type SignalObservations,
   type Universe,
@@ -30,6 +31,14 @@ import {
 export type DetailKind = "asset" | "account" | "bars" | "universe" | "derived-universe" | "signal" | "rebalance" | "portfolio";
 
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : "The request failed."; }
+
+/** The kind's shared Job schedule, declared in the binance-connectors workflow file. */
+function jobSchedule(job: RuntimeJob | null) {
+  if (!job) return "Job not deployed on this branch yet";
+  if (job.schedule_type === "crontab") return `${job.schedule_expression ?? ""} ${job.schedule_timezone ?? "UTC"}`.trim();
+  if (job.schedule_type === "interval") return `Every ${job.schedule_every ?? 1} ${job.schedule_period ?? "days"}`;
+  return "No schedule";
+}
 function itemPath(kind: DetailKind, uid: string) {
   const base = kind === "asset" ? API_ENDPOINTS.assets : kind === "account" ? API_ENDPOINTS.accounts : kind === "bars" ? API_ENDPOINTS.barConfigurations : kind === "universe" ? API_ENDPOINTS.universes : kind === "derived-universe" ? API_ENDPOINTS.derivedUniverses : kind === "signal" ? API_ENDPOINTS.signalJobs : kind === "rebalance" ? API_ENDPOINTS.rebalanceConfigurations : API_ENDPOINTS.portfolioConfigurations;
   return `${base}/${encodeURIComponent(uid)}`;
@@ -362,9 +371,9 @@ function SignalDetail({ uid, transport, onBack, onChanged }: DetailProps) {
   const state = useDetail<SignalConfiguration>(transport, "signal", uid); const item = state.item; const [observations, setObservations] = useState<SignalObservations | null>(null); const [runs, setRuns] = useState<JobRun[]>([]); const [currentRun, setCurrentRun] = useState<JobRun | null>(null); const [pending, setPending] = useState(false); const [notice, setNotice] = useState<string | null>(null);
   const loadRelated = useCallback(async () => { const api = state.api; const [observationResult, runResult] = await Promise.allSettled([api.get<SignalObservations>(`${itemPath("signal", uid)}/observations?limit=100`), api.get<JobRun[]>(`${itemPath("signal", uid)}/runs?limit=25`)]); if (observationResult.status === "fulfilled") setObservations(observationResult.value); if (runResult.status === "fulfilled") setRuns(runResult.value); }, [state.api, uid]);
   useEffect(() => { void loadRelated(); }, [loadRelated]);
-  async function action(actionName: "run" | "pause" | "reconcile") { setPending(true); setNotice(null); state.setError(null); try { const response = await state.api.post<Record<string, unknown> | JobRunAccepted>(`${itemPath("signal", uid)}/actions/${actionName}`, {}); if (actionName === "run" && "status_url" in response) { let run = await state.api.get<JobRun>(String(response.status_url)); setCurrentRun(run); while (["QUEUED", "PENDING", "RUNNING"].includes(run.status.toUpperCase())) { await new Promise((resolve) => window.setTimeout(resolve, Math.max(500, Number(response.poll_after_ms) || 1000))); run = await state.api.get<JobRun>(String(response.status_url)); setCurrentRun(run); } setNotice(`Signal JobRun ${run.status.toLowerCase()}.`); } else setNotice(`Signal ${actionName} completed.`); state.reload(); await loadRelated(); onChanged(); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
+  async function action(actionName: "run" | "pause" | "resume" | "reconcile") { setPending(true); setNotice(null); state.setError(null); try { const response = await state.api.post<Record<string, unknown> | JobRunAccepted>(`${itemPath("signal", uid)}/actions/${actionName}`, {}); if (actionName === "run" && "status_url" in response) { let run = await state.api.get<JobRun>(String(response.status_url)); setCurrentRun(run); while (["QUEUED", "PENDING", "RUNNING"].includes(run.status.toUpperCase())) { await new Promise((resolve) => window.setTimeout(resolve, Math.max(500, Number(response.poll_after_ms) || 1000))); run = await state.api.get<JobRun>(String(response.status_url)); setCurrentRun(run); } setNotice(`Signal JobRun ${run.status.toLowerCase()}.`); } else setNotice(`Signal ${actionName} completed.`); state.reload(); await loadRelated(); onChanged(); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
   const latestIndex = observations?.time_indexes.at(-1); const latestWeights = observations?.assets.map((asset) => ({ asset, weight: asset.weights.at(-1) })).filter((row) => row.weight !== null && row.weight !== undefined).sort((left, right) => Number(right.weight) - Number(left.weight)) ?? [];
-  return <Shell kind="signal" uid={uid} title={item?.name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void action("reconcile")}><RefreshCw size={15} /> Reconcile</button>{item?.lifecycle_state === "ready" ? <button className="button button--secondary" disabled={pending} onClick={() => void action("pause")}>Pause</button> : null}<button className="button button--primary" disabled={pending} onClick={() => void action("run")}><Play size={15} /> Run now</button></>} summary={item ? <Summary id={item.uid} type="Market-cap Signal" title={item.name} badges={[{ key: "state", label: item.lifecycle_state, tone: item.lifecycle_state === "ready" ? "success" : "default" }, { key: "weighting", label: item.weighting_method }]} fields={[{ key: "derived-universe", label: "Derived Universe UID", value: item.derived_universe_uid ?? "Legacy source Universe" }, { key: "market-cap", label: "Market-cap dataset", value: "Canonical BinanceMarketCapTS (automatic)" }, { key: "signal", label: "Signal UID", value: item.signal_uid }, { key: "job", label: "Job UID", value: item.job_uid ?? "Provisioning" }]} stats={[{ key: "observations", label: "Observations", value: observations?.observation_count ?? 0, display: String(observations?.observation_count ?? 0) }, { key: "assets", label: "Weighted assets", value: observations?.asset_count ?? 0, display: String(observations?.asset_count ?? 0) }]} /> : undefined}><Notice message={notice} tone="success" />{currentRun ? <Notice message={`JobRun ${currentRun.uid}: ${currentRun.status}${currentRun.error ? ` — ${currentRun.error.message}` : ""}`} tone={currentRun.status.toUpperCase() === "FAILED" ? "danger" : "default"} /> : null}<ApplicationCardGrid minimumCardWidth="28rem"><ApplicationCard header={<div className="card-heading"><div><span className="eyebrow">Latest observation</span><h3>Market-cap weights</h3></div><span>{formatDate(latestIndex)}</span></div>} contentPadding="none">{latestWeights.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Target Asset</th><th>Weight</th></tr></thead><tbody>{latestWeights.map(({ asset, weight }) => <tr key={asset.asset_identifier}><td>{asset.symbol ?? asset.name ?? asset.asset_identifier}</td><td>{formatNumber(Number(weight) * 100, 3)}%</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Run the signal to publish the first weight observation.</p>}</ApplicationCard><ApplicationCard header={<h3>Recent JobRuns</h3>} contentPadding="none"><RunsTable runs={runs} /></ApplicationCard></ApplicationCardGrid></Shell>;
+  return <Shell kind="signal" uid={uid} title={item?.name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void action("reconcile")}><RefreshCw size={15} /> Reconcile</button>{item ? <button className="button button--secondary" disabled={pending} onClick={() => void action(item.scheduled ? "pause" : "resume")}>{item.scheduled ? "Pause" : "Resume"}</button> : null}<button className="button button--primary" disabled={pending} onClick={() => void action("run")}><Play size={15} /> Run now</button></>} summary={item ? <Summary id={item.uid} type="Market-cap Signal" title={item.name} badges={[{ key: "state", label: item.lifecycle_state, tone: item.lifecycle_state === "ready" ? "success" : "default" }, { key: "weighting", label: item.weighting_method }]} fields={[{ key: "derived-universe", label: "Derived Universe UID", value: item.derived_universe_uid ?? "Legacy source Universe" }, { key: "market-cap", label: "Market-cap dataset", value: "Canonical BinanceMarketCapTS (automatic)" }, { key: "signal", label: "Signal UID", value: item.signal_uid }, { key: "scheduled", label: "Scheduled run", value: item.scheduled ? "Included" : "Paused" }, { key: "schedule", label: "Shared Job schedule", value: jobSchedule(item.job) }, { key: "job", label: "Job UID", value: item.job_uid ?? "Provisioning" }]} stats={[{ key: "observations", label: "Observations", value: observations?.observation_count ?? 0, display: String(observations?.observation_count ?? 0) }, { key: "assets", label: "Weighted assets", value: observations?.asset_count ?? 0, display: String(observations?.asset_count ?? 0) }]} /> : undefined}><Notice message={notice} tone="success" />{currentRun ? <Notice message={`JobRun ${currentRun.uid}: ${currentRun.status}${currentRun.error ? ` — ${currentRun.error.message}` : ""}`} tone={currentRun.status.toUpperCase() === "FAILED" ? "danger" : "default"} /> : null}<ApplicationCardGrid minimumCardWidth="28rem"><ApplicationCard header={<div className="card-heading"><div><span className="eyebrow">Latest observation</span><h3>Market-cap weights</h3></div><span>{formatDate(latestIndex)}</span></div>} contentPadding="none">{latestWeights.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Target Asset</th><th>Weight</th></tr></thead><tbody>{latestWeights.map(({ asset, weight }) => <tr key={asset.asset_identifier}><td>{asset.symbol ?? asset.name ?? asset.asset_identifier}</td><td>{formatNumber(Number(weight) * 100, 3)}%</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Run the signal to publish the first weight observation.</p>}</ApplicationCard><ApplicationCard header={<h3>Recent JobRuns</h3>} contentPadding="none"><RunsTable runs={runs} /></ApplicationCard></ApplicationCardGrid></Shell>;
 }
 
 function RebalanceDetail({ uid, transport, onBack, onChanged }: DetailProps) {
@@ -395,6 +404,23 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
     state.setError(null);
     try {
       setPreflight(await state.api.post<Record<string, unknown>>(`${itemPath("portfolio", uid)}/actions/preflight`, {}));
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function toggleScheduled() {
+    if (!item) return;
+    setPending(true);
+    setNotice(null);
+    state.setError(null);
+    try {
+      await state.api.patch<PortfolioConfiguration>(itemPath("portfolio", uid), { scheduled: !item.scheduled });
+      setNotice(item.scheduled ? "Portfolio left out of the scheduled run." : "Portfolio included in the scheduled run.");
+      state.reload();
+      onChanged();
     } catch (value) {
       state.setError(errorMessage(value));
     } finally {
@@ -435,6 +461,7 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
     onBack={onBack}
     actions={<>
       <button className="button button--secondary" disabled={pending} onClick={() => void preflightRun()}><CheckCircle2 size={15} /> Preflight</button>
+      {item ? <button className="button button--secondary" disabled={pending} onClick={() => void toggleScheduled()}>{item.scheduled ? "Pause" : "Resume"}</button> : null}
       <button className="button button--primary" disabled={pending} onClick={() => void run()}><Play size={15} /> Run now</button>
     </>}
     summary={item ? <Summary
@@ -454,6 +481,8 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
         { key: "rebalance", label: "Rebalance configuration", value: item.rebalance_configuration_uid },
         { key: "quote", label: "Valuation quote asset", value: item.valuation_quote_asset_uid },
         { key: "funding", label: "Funding dataset", value: item.funding_dataset_identifier ?? "Not applicable" },
+        { key: "scheduled", label: "Scheduled run", value: item.scheduled ? "Included" : "Paused" },
+        { key: "schedule", label: "Shared Job schedule", value: jobSchedule(item.job) },
         { key: "job", label: "Job UID", value: item.job_uid ?? "Provisioning" },
       ]}
       stats={[

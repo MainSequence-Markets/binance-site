@@ -10,9 +10,11 @@ const stablecoinUniverse = { uid: "universe-stablecoins", asset_category_uid: "c
 const quoteAsset = { uid: "asset-usdt", unique_identifier: "USDT__BINANCE", binance_symbol: "USDT", display_symbol: "USDT", asset_family: "currency", asset_kind: "currency", asset_type: "currency", status: "ACTIVE", last_seen_at: "2026-09-09T12:00:00Z" };
 const derivedUniverse = { uid: "derived-top-25-usdt", name: "Top 25 USD-M perpetuals", display_name: "Top 25 USD-M perpetuals", source_universe_uid: universe.uid, target_type: "usdm_perpetual", valuation_quote_asset_uid: quoteAsset.uid, asset_category_uid: "category-derived-top-25", asset_count: 25, mapping_count: 25, asset_category: { uid: "category-derived-top-25", unique_identifier: "derived_top_25", display_name: "Top 25 USD-M perpetuals" }, is_locked: false, last_materialized_at: "2026-09-09T12:00:00Z", created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
 const derivedMapping = { uid: "mapping-btc", derived_universe_uid: derivedUniverse.uid, source_asset_identifier: "BTC__BINANCE", target_asset_identifier: "BTC/USDT__BINANCE_FUTURES", provider_rank: 1, is_active: true, binance_symbol: "BTCUSDT", contract_size: 1, quantity_step: 0.001, contract_unit: "BTC", settlement_asset_identifier: quoteAsset.unique_identifier, execution_terms_revision: "fixture", selected_at: "2026-09-09T12:00:00Z" };
-const signal = { uid: "signal-config-1", name: "Daily market-cap signal", description: "Top 25 weights", universe_uid: universe.uid, derived_universe_uid: derivedUniverse.uid, weighting_method: "market_cap", maximum_forward_fill_seconds: 172800, job_uid: "job-signal-1", signal_uid: "signal-1", job: { uid: "job-signal-1" }, lifecycle_state: "ready", latest_run_status: "SUCCEEDED", latest_run_at: "2026-09-09T12:00:00Z", created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+// binance-connectors reports the kind's workflow-declared Job (its ADR 0018); configurations only choose `scheduled`.
+const sharedJob = { schedule_type: "crontab", schedule_every: null, schedule_period: null, schedule_timezone: "UTC", schedule_start_time: null, cpu_request: "0.25", memory_request: "0.5", max_runtime_seconds: 3600, spot: false, image_status: "ready", automatic_deployment: true };
+const signal = { uid: "signal-config-1", name: "Daily market-cap signal", description: "Top 25 weights", universe_uid: universe.uid, derived_universe_uid: derivedUniverse.uid, weighting_method: "market_cap", maximum_forward_fill_seconds: 172800, scheduled: true, job_uid: "job-signal-1", signal_uid: "signal-1", job: { ...sharedJob, uid: "job-signal-1", schedule_expression: "30 0 * * *" }, lifecycle_state: "ready", latest_run_status: "SUCCEEDED", latest_run_at: "2026-09-09T12:00:00Z", created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
 const rebalance = { uid: "rebalance-1", name: "Daily crypto close", description: null, strategy: "calendar_event_signal", calendar_identifier: "CRYPTO_24_7", session_label: "regular", rebalance_event: "market_close", event_offset_seconds: 0, rebalance_cadence: "every_session", rebalance_weekday: 0, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
-const portfolio = { uid: "portfolio-1", name: "USDT market-cap portfolio", description: null, signal_configuration_uid: signal.uid, signal_uid: signal.signal_uid, source_signal_uid: signal.signal_uid, portfolio_signal_uid: signal.signal_uid, bars_configuration_uid: bars.uid, rebalance_configuration_uid: rebalance.uid, valuation_quote_asset_uid: "asset-usdt", exposure_type: "spot_currency", initial_nav: null, funding_dataset_identifier: null, upsample_frequency_id: "1d", intraday_bar_interpolation_rule: "ffill", valuation_column: "close", valuation_maximum_staleness_seconds: 86400, fail_on_missing_prices: true, commission_fee: 0.00018, rebalance_strategy: "calendar_event_signal", job_uid: "job-portfolio-1", job: { uid: "job-portfolio-1" }, latest_run_status: null, latest_run_at: null, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const portfolio = { uid: "portfolio-1", name: "USDT market-cap portfolio", description: null, signal_configuration_uid: signal.uid, signal_uid: signal.signal_uid, source_signal_uid: signal.signal_uid, portfolio_signal_uid: signal.signal_uid, bars_configuration_uid: bars.uid, rebalance_configuration_uid: rebalance.uid, valuation_quote_asset_uid: "asset-usdt", exposure_type: "spot_currency", initial_nav: null, funding_dataset_identifier: null, upsample_frequency_id: "1d", intraday_bar_interpolation_rule: "ffill", valuation_column: "close", valuation_maximum_staleness_seconds: 86400, fail_on_missing_prices: true, commission_fee: 0.00018, rebalance_strategy: "calendar_event_signal", scheduled: true, job_uid: "job-portfolio-1", job: { ...sharedJob, uid: "job-portfolio-1", schedule_expression: "0 2 * * *" }, latest_run_status: null, latest_run_at: null, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
 
 function discovery(path: string) {
   const isAssets = path === "/v1/assets/discovery";
@@ -65,6 +67,10 @@ async function fulfill(route: Route) {
   if (path === "/v1/portfolio-rebalance-configurations") return route.fulfill({ json: { items: [rebalance], pageInfo } });
   if (path === "/v1/portfolio-configurations/capabilities") return route.fulfill({ json: { portfolio_exposure_is_inferred: true, derived_universe_target_types: [{ value: "base_currency", label: "Base currency", availability: "available", requires_initial_nav: false, held_asset_type: "currency", funding_enabled: false }, { value: "usdm_perpetual", label: "USD-M perpetual", availability: "available", requires_initial_nav: true, held_asset_type: "future", funding_enabled: true, funding_dataset_identifier: "BinancePerpetualFundingRateTS", blocker: null }], user_supplied_time_index_meta_table_uids: false } });
   if (path === "/v1/portfolio-configurations") return route.fulfill({ json: { items: [portfolio], pageInfo } });
+  if (path === `/v1/signal-jobs/${signal.uid}/actions/pause` && method === "POST") return route.fulfill({ json: { ...signal, scheduled: false, lifecycle_state: "paused" } });
+  if (path === `/v1/portfolio-configurations/${portfolio.uid}` && method === "PATCH") return route.fulfill({ json: { ...portfolio, scheduled: false } });
+  if (path === `/v1/portfolio-configurations/${portfolio.uid}`) return route.fulfill({ json: portfolio });
+  if (path === `/v1/portfolio-configurations/${portfolio.uid}/runs`) return route.fulfill({ json: [] });
   return route.fulfill({ status: method === "POST" ? 201 : 200, json: {} });
 }
 
@@ -365,6 +371,52 @@ test("monitors market-cap weights and a signal JobRun", async ({ page }) => {
   await expect(page.getByText(/Signal JobRun succeeded/)).toBeVisible();
 });
 
+test("creates a signal that only chooses whether the shared Job's schedule includes it", async ({ page }) => {
+  await mockApi(page); await page.goto("/signals");
+  await page.getByRole("button", { name: "New signal" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create market-cap signal" });
+  await expect(dialog.getByText("Job schedule", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("CPU request", { exact: true })).toHaveCount(0);
+  const scheduled = dialog.getByLabel("Include in the shared signal Job's daily scheduled run");
+  await expect(scheduled).toBeChecked();
+  await scheduled.uncheck();
+  await dialog.getByRole("button", { name: "Unlocked Derived Universe" }).click();
+  await page.getByRole("option", { name: /Top 25 USD-M perpetuals/ }).click();
+  const requestPromise = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/v1/signal-jobs");
+  await dialog.getByRole("button", { name: "Create signal" }).click();
+
+  expect((await requestPromise).postDataJSON()).toEqual({
+    name: "Daily market-cap signal",
+    description: null,
+    derived_universe_uid: derivedUniverse.uid,
+    weighting_method: "market_cap",
+    maximum_forward_fill_seconds: 172800,
+    scheduled: false,
+  });
+});
+
+test("shows the shared signal schedule and pauses the configuration", async ({ page }) => {
+  await mockApi(page); await page.goto("/signals");
+  await page.getByText("Daily market-cap signal", { exact: true }).click();
+  await expect(page.getByText("30 0 * * * UTC", { exact: true })).toBeVisible();
+  await expect(page.getByText("Included", { exact: true })).toBeVisible();
+  const requestPromise = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === `/v1/signal-jobs/${signal.uid}/actions/pause`);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await requestPromise;
+  await expect(page.getByText("Signal pause completed.")).toBeVisible();
+});
+
+test("pauses a portfolio through its scheduled flag", async ({ page }) => {
+  await mockApi(page); await page.goto("/portfolios");
+  await page.getByRole("cell", { name: portfolio.uid, exact: true }).click();
+  await expect(page.getByText("0 2 * * * UTC", { exact: true })).toBeVisible();
+  const requestPromise = page.waitForRequest((request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/v1/portfolio-configurations/${portfolio.uid}`);
+  await page.getByRole("button", { name: "Pause" }).click();
+
+  expect((await requestPromise).postDataJSON()).toEqual({ scheduled: false });
+  await expect(page.getByText("Portfolio left out of the scheduled run.")).toBeVisible();
+});
+
 test("manages bars as a domain resource without exposing table UIDs", async ({ page }) => {
   await mockApi(page); await page.goto("/bar-configurations");
   await expect(page.getByRole("heading", { name: "Binance bar configurations" })).toBeVisible();
@@ -385,6 +437,8 @@ test("opens the portfolio constructor with linked resource pickers", async ({ pa
   await expect(dialog.getByText("Valuation quote asset", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Held assets", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Exposure type", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("Job schedule", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel("Include in the shared portfolio Job's daily scheduled run")).toBeChecked();
   await dialog.getByRole("button", { name: "Market-cap signal" }).click();
   await page.getByRole("option", { name: /Daily market-cap signal/ }).click();
   await expect(dialog.locator('input[value="Binance USD-M perpetual Futures"]')).toBeVisible();
