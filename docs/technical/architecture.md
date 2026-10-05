@@ -7,8 +7,9 @@ Connectors FastAPI and reusable Python modules. The UI does not call CoinLore or
 
 Production transport uses `createStaticSiteIframeClient` on channel
 `mainsequence.binance-connectors`. Every API request is root-relative and is delegated through
-`fetchFastApi` using the exact FastAPI ResourceRelease UID configured at build time. Direct API
-access is available only in Vite development and E2E modes.
+`fetchFastApi` using the exact FastAPI ResourceRelease UID configured at build time. In Vite
+development the page instead calls its dev server's local API proxy under `/__binance_api__`, and
+E2E builds call the mocked API origin directly; no other build calls the API directly.
 
 Required production variables:
 
@@ -16,9 +17,12 @@ Required production variables:
   workflow supplies `fbe07186-0491-44a6-8507-756226300475` at build time;
 - `VITE_COMMAND_CENTER_ORIGIN`: exact Command Center origin injected by the platform.
 
-Optional local variable:
+Optional local variables:
 
-- `VITE_API_BASE_URL`: local FastAPI origin; defaults to `http://127.0.0.1:8321`.
+- `VITE_API_BASE_URL`: local FastAPI origin that the development proxy forwards to and that E2E
+  builds call; defaults to `http://127.0.0.1:8321`;
+- `MAINSEQUENCE_CLI`: the `mainsequence` executable the development proxy asks for the developer's
+  access token, when it is not on `PATH` (a dev server environment variable, not a Vite one).
 
 ## Startup readiness
 
@@ -40,9 +44,14 @@ owned status endpoints and never infer completion from the submission response.
 
 ## Security
 
-Account forms send Secret names only. Production authentication is delegated by Command Center and
-the FastAPI release owns authorization. The monitor does not persist tokens or credentials in local
-storage. Production fails closed when the release UID or Command Center origin is missing.
+Account forms send Secret names only. The Binance FastAPI authenticates every request with the
+Main Sequence SDK request identity and owns authorization. In production, Command Center delegates
+authentication: `fetchFastApi` adds the delegated Bearer credential, and the platform forwards a
+signed caller assertion to the release. In Vite development the dev server's local API proxy adds
+the developer's own access token, minted by the `mainsequence` CLI, to same-origin requests from
+this machine (see [Local development](local-development.md)). The page never holds a token, and the
+monitor does not persist tokens or credentials in local storage. Production fails closed when the
+release UID or Command Center origin is missing.
 
 ## Deployment linkage
 

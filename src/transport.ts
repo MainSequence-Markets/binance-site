@@ -15,7 +15,12 @@ import { readApiResponse, type ApiTransport } from "./api";
 export const EMBED_CHANNEL = "mainsequence.binance-connectors" as const;
 const resourceReleaseUid = import.meta.env.VITE_FASTAPI_RESOURCE_RELEASE_UID?.trim() ?? "";
 const commandCenterOrigin = import.meta.env.VITE_COMMAND_CENTER_ORIGIN?.trim() ?? "";
-const directApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() ?? "http://127.0.0.1:8321";
+// In Vite development the page calls its own dev server, whose local API proxy
+// (vite.local-api-proxy.ts, LOCAL_API_PROXY_PATH) forwards each request to the local API with the
+// developer's access token; the page never holds a token. E2E builds call the mocked API origin.
+const directApiBaseUrl = import.meta.env.DEV
+  ? "/__binance_api__"
+  : import.meta.env.VITE_API_BASE_URL?.trim() || "http://127.0.0.1:8321";
 
 export interface TransportSnapshot {
   phase: "initializing" | "ready" | "error";
