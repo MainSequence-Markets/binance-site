@@ -14,7 +14,21 @@ const derivedMapping = { uid: "mapping-btc", derived_universe_uid: derivedUniver
 const sharedJob = { schedule_type: "crontab", schedule_every: null, schedule_period: null, schedule_timezone: "UTC", schedule_start_time: null, cpu_request: "0.25", memory_request: "0.5", max_runtime_seconds: 3600, spot: false, image_status: "ready", automatic_deployment: true };
 const signal = { uid: "signal-config-1", name: "Daily market-cap signal", description: "Top 25 weights", universe_uid: universe.uid, derived_universe_uid: derivedUniverse.uid, weighting_method: "market_cap", maximum_forward_fill_seconds: 172800, scheduled: true, job_uid: "job-signal-1", signal_uid: "signal-1", job: { ...sharedJob, uid: "job-signal-1", schedule_expression: "30 0 * * *" }, lifecycle_state: "ready", latest_run_status: "SUCCEEDED", latest_run_at: "2026-09-09T12:00:00Z", created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
 const rebalance = { uid: "rebalance-1", name: "Daily crypto close", description: null, strategy: "calendar_event_signal", calendar_identifier: "CRYPTO_24_7", session_label: "regular", rebalance_event: "market_close", event_offset_seconds: 0, rebalance_cadence: "every_session", rebalance_weekday: 0, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
-const portfolio = { uid: "portfolio-1", name: "USDT market-cap portfolio", description: null, signal_configuration_uid: signal.uid, signal_uid: signal.signal_uid, source_signal_uid: signal.signal_uid, portfolio_signal_uid: signal.signal_uid, bars_configuration_uid: bars.uid, rebalance_configuration_uid: rebalance.uid, valuation_quote_asset_uid: "asset-usdt", exposure_type: "spot_currency", initial_nav: null, funding_dataset_identifier: null, upsample_frequency_id: "1d", intraday_bar_interpolation_rule: "ffill", valuation_column: "close", valuation_maximum_staleness_seconds: 86400, fail_on_missing_prices: true, commission_fee: 0.00018, rebalance_strategy: "calendar_event_signal", scheduled: true, job_uid: "job-portfolio-1", job: { ...sharedJob, uid: "job-portfolio-1", schedule_expression: "0 2 * * *" }, latest_run_status: null, latest_run_at: null, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+const portfolio = { uid: "portfolio-1", name: "USDT market-cap portfolio", description: null, signal_configuration_uid: signal.uid, signal_uid: signal.signal_uid, source_signal_uid: signal.signal_uid, portfolio_signal_uid: signal.signal_uid, bars_configuration_uid: bars.uid, rebalance_configuration_uid: rebalance.uid, valuation_quote_asset_uid: "asset-usdt", exposure_type: "spot_currency", initial_nav: null, funding_dataset_identifier: null, upsample_frequency_id: "1d", intraday_bar_interpolation_rule: "ffill", valuation_column: "close", valuation_maximum_staleness_seconds: 86400, fail_on_missing_prices: true, commission_fee: 0.00018, rebalance_strategy: "calendar_event_signal", portfolio_uid: null, scheduled: true, job_uid: "job-portfolio-1", job: { ...sharedJob, uid: "job-portfolio-1", schedule_expression: "0 2 * * *" }, latest_run_status: null, latest_run_at: null, created_at: "2026-09-09T10:00:00Z", updated_at: "2026-09-09T12:00:00Z" };
+
+// GET …/runs lists runs as binance-connectors shapes them (ConfigurationJobRun), with failure_message;
+// only GET /v1/operations/job-runs/{uid} turns that into `error`.
+const failedPortfolioRun = { uid: "run-portfolio-failed", job_uid: portfolio.job_uid, job_name: "Binance Market Cap Portfolio", configuration_uid: portfolio.uid, status: "FAILED", execution_start: "2026-09-09T02:00:00Z", execution_end: "2026-09-09T02:03:00Z", commit_hash: "4416e3a36135", runtime_image_uid: null, runtime_image_digest: null, command_args: ["--configuration-uid", portfolio.uid], logs_url: null, failure_message: "The failed JobRun did not complete." };
+// Until the binance-connectors push creates the shared signal Job, a configuration has no Job.
+const provisioningSignal = { ...signal, job_uid: null, job: null, lifecycle_state: "provisioning", latest_run_status: null, latest_run_at: null };
+
+// The list columns binance-connectors discovers for signals and portfolios, as its resource_discovery()
+// emits them: ids with `-`, the field as value_path. The SDK renders exactly these columns.
+function apiColumns(fields: Array<[field: string, header: string, dataType?: string]>) {
+  return fields.map(([field, header, dataType]) => ({ id: field.replaceAll("_", "-"), header, value_path: field, data_type: dataType ?? "text", default_visible: true, hideable: field !== "name" }));
+}
+const signalColumns = apiColumns([["name", "Signal"], ["signal_uid", "Signal UID"], ["lifecycle_state", "State"], ["latest_run_status", "Last Run"], ["latest_run_at", "Last Run At", "datetime"]]);
+const portfolioColumns = apiColumns([["name", "Portfolio"], ["exposure_type", "Exposure"], ["source_signal_uid", "Source Signal UID"], ["rebalance_strategy", "Rebalance"], ["latest_run_status", "Last Run"], ["updated_at", "Updated", "datetime"]]);
 
 function discovery(path: string) {
   const isAssets = path === "/v1/assets/discovery";
@@ -30,7 +44,8 @@ function discovery(path: string) {
     { id: "unlock", label: "Unlock", endpoint: "/v1/universes/unlock", method: "POST", selection_modes: ["explicit"], options: [] },
     { id: "remove", label: "Remove", endpoint: "/v1/universes/remove", method: "POST", tone: "danger", selection_modes: ["explicit"], confirmation: { title: "Remove Universe", word: "REMOVE", button_label: "Remove", warning: "The Universe link and its owned Asset Category will be deleted." }, options: [] },
   ] : [];
-  return { contract: "command-center.resource_discovery@v1", resource: { id: path.replaceAll("/", "-").replace(/^-+/, ""), label, item_label: isAssets ? "asset" : isBars ? "configuration" : isSignals ? "signal Job" : isDerivedUniverses ? "derived universe" : "resource", identity: { fields: ["uid"] } }, list: { controls: { search: { placeholder: "Search", fields: [valuePath] }, filters: [], ordering: [] }, columns: [{ id: isDerivedUniverses ? valuePath : valuePath.replaceAll("_", "-"), header, value_path: valuePath, data_type: "text", default_visible: true, hideable: false }] }, bulk_actions: bulkActions };
+  const columns = isSignals ? signalColumns : path === "/v1/portfolio-configurations/discovery" ? portfolioColumns : [{ id: isDerivedUniverses ? valuePath : valuePath.replaceAll("_", "-"), header, value_path: valuePath, data_type: "text", default_visible: true, hideable: false }];
+  return { contract: "command-center.resource_discovery@v1", resource: { id: path.replaceAll("/", "-").replace(/^-+/, ""), label, item_label: isAssets ? "asset" : isBars ? "configuration" : isSignals ? "signal Job" : isDerivedUniverses ? "derived universe" : "resource", identity: { fields: ["uid"] } }, list: { controls: { search: { placeholder: "Search", fields: [valuePath] }, filters: [], ordering: [] }, columns }, bulk_actions: bulkActions };
 }
 
 async function fulfill(route: Route) {
@@ -70,7 +85,7 @@ async function fulfill(route: Route) {
   if (path === `/v1/signal-jobs/${signal.uid}/actions/pause` && method === "POST") return route.fulfill({ json: { ...signal, scheduled: false, lifecycle_state: "paused" } });
   if (path === `/v1/portfolio-configurations/${portfolio.uid}` && method === "PATCH") return route.fulfill({ json: { ...portfolio, scheduled: false } });
   if (path === `/v1/portfolio-configurations/${portfolio.uid}`) return route.fulfill({ json: portfolio });
-  if (path === `/v1/portfolio-configurations/${portfolio.uid}/runs`) return route.fulfill({ json: [] });
+  if (path === `/v1/portfolio-configurations/${portfolio.uid}/runs`) return route.fulfill({ json: [failedPortfolioRun] });
   return route.fulfill({ status: method === "POST" ? 201 : 200, json: {} });
 }
 
@@ -416,7 +431,7 @@ test("shows the shared signal schedule and pauses the configuration", async ({ p
 
 test("pauses a portfolio through its scheduled flag", async ({ page }) => {
   await mockApi(page); await page.goto("/portfolios");
-  await page.getByRole("cell", { name: portfolio.uid, exact: true }).click();
+  await page.getByText(portfolio.name, { exact: true }).click();
   await expect(page.getByText("0 2 * * * UTC", { exact: true })).toBeVisible();
   const requestPromise = page.waitForRequest((request) => request.method() === "PATCH" && new URL(request.url()).pathname === `/v1/portfolio-configurations/${portfolio.uid}`);
   await page.getByRole("button", { name: "Pause" }).click();
@@ -452,6 +467,28 @@ test("opens the portfolio constructor with linked resource pickers", async ({ pa
   await expect(dialog.locator('input[value="Binance USD-M perpetual Futures"]')).toBeVisible();
   await expect(dialog.getByLabel("Initial NAV")).toBeVisible();
   await expect(dialog.locator(".cc-resource-picker__value").filter({ hasText: "USDT" })).toBeVisible();
+});
+
+test("shows why a configuration run failed and which Portfolio the Job maintains", async ({ page }) => {
+  await mockApi(page); await page.goto("/portfolios");
+  await page.getByText(portfolio.name, { exact: true }).click();
+  await expect(page.getByText("Recent JobRuns", { exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "The failed JobRun did not complete.", exact: true })).toBeVisible();
+  await expect(page.getByText("Created by the first run", { exact: true })).toBeVisible();
+});
+
+test("shows a signal whose shared Job the binance-connectors push has not created yet", async ({ page }) => {
+  await mockApi(page);
+  await page.route("http://127.0.0.1:8321/v1/signal-jobs**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/v1/signal-jobs") return route.fulfill({ json: { items: [provisioningSignal], pageInfo } });
+    if (path === `/v1/signal-jobs/${signal.uid}`) return route.fulfill({ json: provisioningSignal });
+    return fulfill(route);
+  });
+  await page.goto("/signals");
+  await expect(page.getByText("Awaiting workflow push", { exact: true })).toBeVisible();
+  await page.getByText("Daily market-cap signal", { exact: true }).click();
+  await expect(page.getByText("Created by the binance-connectors push", { exact: true })).toHaveCount(2);
 });
 
 test("ships nested operator documentation in the same artifact", async ({ page }) => {

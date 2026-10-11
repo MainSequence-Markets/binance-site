@@ -25,6 +25,8 @@ import { useMemo } from "react";
 import {
   API_ENDPOINTS,
   formatDate,
+  lifecycleLabel,
+  lifecycleTone,
   type Account,
   type ApiTransport,
   type Asset,
@@ -192,6 +194,13 @@ export function DerivedUniversesList({ transport, refreshKey, onCreate, onOpen }
   return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search Derived Universes" primaryActions={[{ id: "create", label: "Create Derived Universe", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
 }
 
+function runTone(status: SignalConfiguration["latest_run_status"]): "success" | "danger" | "info" | "neutral" {
+  if (status === "SUCCEEDED") return "success";
+  if (status === "FAILED") return "danger";
+  if (status === "QUEUED" || status === "PENDING" || status === "RUNNING") return "info";
+  return "neutral";
+}
+
 export function SignalsList({ transport, refreshKey, onCreate, onOpen }: ListProps<SignalConfiguration>) {
   const definition = useMemo(() => defineResourceApplication({
     id: "binance-market-cap-signals",
@@ -202,9 +211,11 @@ export function SignalsList({ transport, refreshKey, onCreate, onOpen }: ListPro
     adapter: adapter<SignalConfiguration>(transport, API_ENDPOINTS.signalJobs, API_ENDPOINTS.signalJobDiscovery, (uid) => `${API_ENDPOINTS.signalJobs}/${encodeURIComponent(uid)}`, "name"),
     columns: [
       { id: "name", header: "Signal", sortableKey: "name", getValue: (item) => item.name, renderCell: (item) => <ResourceIconLabelCell icon={<RadioTower size={17} />} label={item.name} meta="market-cap weighted" /> },
-      { id: "state", header: "State", getValue: (item) => item.lifecycle_state, renderCell: (item) => <ResourceStatusCell label={item.lifecycle_state} tone={item.lifecycle_state === "ready" ? "success" : "neutral"} /> },
-      { id: "run", header: "Last run", getValue: (item) => item.latest_run_status, renderCell: (item) => <ResourceStatusCell label={item.latest_run_status ?? "Not run"} tone={item.latest_run_status === "SUCCEEDED" ? "success" : item.latest_run_status === "FAILED" ? "danger" : "neutral"} /> },
-      { id: "at", header: "Run at", getValue: (item) => formatDate(item.latest_run_at) },
+      // Ids match the columns binance-connectors discovers (its resource_discovery() turns `_` into `-`);
+      // the SDK renders only discovered columns and uses a local renderer only for a matching id.
+      { id: "lifecycle-state", header: "State", getValue: (item) => lifecycleLabel(item.lifecycle_state), renderCell: (item) => <ResourceStatusCell label={lifecycleLabel(item.lifecycle_state)} tone={lifecycleTone(item.lifecycle_state)} /> },
+      { id: "latest-run-status", header: "Last run", getValue: (item) => item.latest_run_status, renderCell: (item) => <ResourceStatusCell label={item.latest_run_status ?? "Not run"} tone={runTone(item.latest_run_status)} /> },
+      { id: "latest-run-at", header: "Run at", getValue: (item) => formatDate(item.latest_run_at) },
     ],
   }), [transport]);
   return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search market-cap signals" primaryActions={[{ id: "create", label: "New signal", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;
@@ -239,11 +250,11 @@ export function PortfoliosList({ transport, refreshKey, onCreate, onOpen }: List
     adapter: adapter<PortfolioConfiguration>(transport, API_ENDPOINTS.portfolioConfigurations, API_ENDPOINTS.portfolioConfigurationDiscovery, (uid) => `${API_ENDPOINTS.portfolioConfigurations}/${encodeURIComponent(uid)}`, "name"),
     columns: [
       { id: "name", header: "Portfolio", sortableKey: "name", getValue: (item) => item.name, renderCell: (item) => <ResourceIconLabelCell icon={<CircleDollarSign size={17} />} label={item.name} meta="1d · ffill" /> },
-      { id: "exposure", header: "Exposure", getValue: (item) => item.exposure_type.replace("_", " ") },
-      { id: "rebalance", header: "Rebalance", getValue: (item) => item.rebalance_strategy },
-      { id: "run", header: "Last run", getValue: (item) => item.latest_run_status, renderCell: (item) => <ResourceStatusCell label={item.latest_run_status ?? "Not run"} tone={item.latest_run_status === "SUCCEEDED" ? "success" : item.latest_run_status === "FAILED" ? "danger" : "neutral"} /> },
-      { id: "at", header: "Run at", getValue: (item) => formatDate(item.latest_run_at) },
-      { id: "updated", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
+      { id: "exposure-type", header: "Exposure", getValue: (item) => item.exposure_type.replace("_", " ") },
+      { id: "rebalance-strategy", header: "Rebalance", getValue: (item) => item.rebalance_strategy },
+      { id: "latest-run-status", header: "Last run", getValue: (item) => item.latest_run_status, renderCell: (item) => <ResourceStatusCell label={item.latest_run_status ?? "Not run"} tone={runTone(item.latest_run_status)} /> },
+      { id: "latest-run-at", header: "Run at", getValue: (item) => formatDate(item.latest_run_at) },
+      { id: "updated-at", header: "Updated", getValue: (item) => formatDate(item.updated_at) },
     ],
   }), [transport]);
   return <ResourceListPage definition={definition} pageSize={25} refreshable refreshKey={refreshKey} searchable searchPlaceholder="Search portfolios" primaryActions={[{ id: "create", label: "New portfolio", tone: "primary", onSelect: onCreate }]} onRowActivate={onOpen} />;

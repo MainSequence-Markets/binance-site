@@ -202,6 +202,30 @@ export interface DerivedUniverseMapping {
 export type ScheduleType = "interval" | "crontab";
 
 /**
+ * A JobRun status as binance-connectors reports it: upper case, with COMPLETE, COMPLETED and
+ * SUCCESS read as SUCCEEDED and ERROR as FAILED. Other platform statuses pass through.
+ */
+export type JobRunStatusValue = "QUEUED" | "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | (string & {});
+
+/**
+ * A signal configuration's state. `provisioning` until the binance-connectors push creates the
+ * kind's workflow-declared Job; then `ready` while the configuration is in the Job's scheduled
+ * run, and `paused` otherwise.
+ */
+export type ConfigurationLifecycleState = "provisioning" | "ready" | "paused";
+
+export function lifecycleLabel(state: ConfigurationLifecycleState): string {
+  return state === "provisioning" ? "Awaiting workflow push" : state === "ready" ? "Ready" : "Paused";
+}
+
+export function lifecycleTone(state: ConfigurationLifecycleState): "success" | "warning" | "neutral" {
+  return state === "ready" ? "success" : state === "provisioning" ? "warning" : "neutral";
+}
+
+/** Shown for a configuration's Job before the binance-connectors push has created it. */
+export const JOB_AWAITING_PUSH = "Created by the binance-connectors push";
+
+/**
  * The Job that runs every configuration of one kind. binance-connectors declares it in its
  * workflow file (its ADR 0018), so schedule and compute are read-only here.
  */
@@ -233,8 +257,8 @@ export interface SignalConfiguration {
   job_uid: string | null;
   signal_uid: string;
   job: RuntimeJob | null;
-  lifecycle_state: string;
-  latest_run_status: string | null;
+  lifecycle_state: ConfigurationLifecycleState;
+  latest_run_status: JobRunStatusValue | null;
   latest_run_at: string | null;
   created_at: string;
   updated_at: string;
@@ -292,10 +316,12 @@ export interface PortfolioConfiguration {
   fail_on_missing_prices: boolean;
   commission_fee: number;
   rebalance_strategy: string;
+  /** The ms-markets Portfolio the portfolio Job maintains; null until its first run creates it. */
+  portfolio_uid: string | null;
   scheduled: boolean;
   job_uid: string | null;
   job: RuntimeJob | null;
-  latest_run_status: string | null;
+  latest_run_status: JobRunStatusValue | null;
   latest_run_at: string | null;
   created_at: string;
   updated_at: string;
@@ -318,21 +344,22 @@ export interface PortfolioCapabilities {
   user_supplied_time_index_meta_table_uids: false;
 }
 
+/** The answer to `POST …/actions/run` (HTTP 202); `status_url` reads the run's status. */
 export interface JobRunAccepted {
   configuration_uid: string;
   job_uid: string;
   job_run_uid: string;
-  status: string;
+  status: JobRunStatusValue;
   status_url: string;
   poll_after_ms: number;
 }
 
-export interface JobRun {
+interface JobRunFields {
   uid: string;
   job_uid: string;
   job_name: string;
   configuration_uid: string | null;
-  status: string;
+  status: JobRunStatusValue;
   execution_start: string | null;
   execution_end: string | null;
   commit_hash: string | null;
@@ -340,7 +367,16 @@ export interface JobRun {
   runtime_image_digest: string | null;
   command_args: string[];
   logs_url: string | null;
-  error: { code: string; message: string; retryable: boolean } | null;
+}
+
+/** One run in a configuration's `GET …/{uid}/runs` list. */
+export interface ConfigurationJobRun extends JobRunFields {
+  failure_message: string | null;
+}
+
+/** `GET /v1/operations/job-runs/{uid}`: the `status_url` of an accepted run. */
+export interface JobRunStatus extends JobRunFields {
+  error: { code: "job_run_failed"; message: string; retryable: boolean } | null;
 }
 
 export class ApiResponseError extends Error {

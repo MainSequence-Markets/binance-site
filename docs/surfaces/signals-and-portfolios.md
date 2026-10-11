@@ -16,8 +16,12 @@ only whether the configuration is included in its Job's scheduled run.
 
 The detail pages show the shared Job's schedule read-only. **Pause** leaves a configuration out of
 the scheduled run, and **Resume** includes it again. **Run now** starts one run at any time. A
-configuration created before the connector's push has created the Jobs shows its Job as
-provisioning until that push.
+configuration created before the connector's push has created the Jobs reads **Awaiting workflow
+push**, and its Job "Created by the binance-connectors push", until that push.
+
+The **Recent JobRuns** table lists the configuration's runs with their status and, for a failed
+run, the failure the connector recorded. A portfolio also shows the Portfolio its Job maintains,
+once the first run has created it.
 
 ## Market-cap signals
 
