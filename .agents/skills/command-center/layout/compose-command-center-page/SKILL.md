@@ -1,6 +1,6 @@
 ---
 name: compose-command-center-page
-description: Compose, migrate, review, or verify a complete responsive application page with the public @dev-mainsequence/command-center-sdk/layout primitives and browser geometry verifier. Use for page gutters and maximum width, title and action headers, top-level section rhythm, padded or full-bleed cards, responsive sibling-card grids, or layout conformance across supported phone, tablet, and desktop viewports. Do not use for internal layout already owned by ResourceListPage, ResourceDetailShell, widgets, or specialized editors and canvases.
+description: Compose, migrate, review, or verify a complete responsive application page with the public @dev-mainsequence/command-center-sdk/layout primitives and browser geometry verifier. Use for page gutters and maximum width, title and action headers, top-level section rhythm, padded or full-bleed cards, responsive sibling-card grids, or layout conformance across supported phone, tablet, and desktop viewports. Do not use for internal layout already owned by ResourceListPage, ResourceDetailShell, or specialized editors and canvases.
 ---
 
 # Compose A Command Center Page
@@ -34,6 +34,7 @@ Do not add top-level sibling margins to recreate stack spacing. Do not add defau
 consumer `.panel` class when `ApplicationCard` owns that surface.
 
 ```tsx
+import { Button } from "@dev-mainsequence/command-center-sdk/controls";
 import {
   ApplicationCard,
   ApplicationCardGrid,
@@ -49,7 +50,7 @@ export function PortfolioPage() {
         eyebrow="Portfolio operations"
         title="Portfolio overview"
         description="Monitor exposures and rebalance the active portfolio."
-        actions={<button type="button">Rebalance</button>}
+        actions={<Button variant="primary">Rebalance</Button>}
       />
       <ApplicationPageStack>
         <StatusBanner />
@@ -79,13 +80,18 @@ owned surface.
 
 Place `ResourceListPage` and `ResourceDetailShell` directly in `ApplicationPageStack`. Do not wrap
 them in `ApplicationCard`; those views already own their internal surface, padding, and lifecycle.
-Do the same for a widget or workspace renderer whose public documentation says it owns its frame.
+Do the same for any specialized renderer whose public documentation says it owns its frame.
+
+A page about one object with a summary and sections is a `ResourceDetailShell`, even when the
+object is not a listed resource; route it to `$build-resource-detail`. Never put a tab strip in an
+`ApplicationCard` header or build one from buttons: the shell's tabs own the keyboard model, the tab
+panel, and the More menu.
 
 Keep domain-specific charts, forms, split panes, maps, editors, and canvases application-owned.
 The layout primitives do not own routing, authentication, permissions, persistence, API transport,
 notifications, or product actions. Route application-level staged loading, retry, and failure
 presentation to `$build-application-loading-flow`; the application still owns the underlying
-policy.
+policy. Route actions, badges, and labelled fields to `$compose-command-center-controls`.
 
 ## Verify Final Browser Geometry
 
@@ -108,9 +114,14 @@ test("portfolio layout conforms", async ({ page }) => {
 });
 ```
 
-The default matrix verifies 375×812, 768×900, and 1280×800. Exercise at least one dark and one
-light preset and representative loaded, loading, error, empty, long-title, dense-table, and
-variable-card-count states. Treat every reported overflow, missing stack gap, missing standard card
+The default matrix verifies 320×568, 375×812, 812×375, and 768×1024 with a declared coarse pointer
+and 1024×768 and 1280×800 with a fine pointer. Coarse entries report `touch-target` and
+`sticky-hover`; entries narrower than 768px report `input-zoom`. Configure `hasTouch` and
+`isMobile` on the Playwright context for coarse entries and keep a viewport meta tag in the
+document. Exercise at least one dark and one light preset and representative loaded, loading, error, empty, long-title, dense-table, and
+variable-card-count states. The verifier skips what the browser does not show, including the
+content of a closed `<details>` other than its `<summary>`, so verify a page with collapsible
+sections closed as it loads, then again after opening them. Treat every reported overflow, missing stack gap, missing standard card
 inset, card overlap/collapse failure, header collision, or clipped interactive element as a failure.
 Use screenshots for review when layout changes, but do not replace geometry assertions with visual
 approval alone.
@@ -124,6 +135,8 @@ npx command-center-sdk theme audit --path src
 ## Enforce The Boundary
 
 - Keep exactly one `ApplicationPage` root per complete rendered route.
+- Render header and card actions with `Button` from `/controls`; never a raw `<button>` or a
+  Tailwind button.
 - Keep stable `data-cc-*` attributes; the verifier uses them as a public test contract.
 - Prefer parent stack/grid gaps over child margins.
 - Keep standard card padding unless the content is explicitly full-bleed.
@@ -131,3 +144,5 @@ npx command-center-sdk theme audit --path src
 - Do not override SDK layout variables or stable geometry and still claim conformance.
 - Do not mistake a passing theme audit or absence of horizontal overflow for complete layout
   verification.
+- Read the viewport through `useCommandCenterViewport` from `/layout` instead of `matchMedia`, and
+  use the published breakpoint scale (640, 768, 1024) in application CSS.

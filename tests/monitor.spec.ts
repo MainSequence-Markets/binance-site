@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { assertCommandCenterPageLayout } from "@dev-mainsequence/command-center-sdk/layout/testing";
+import { assertCommandCenterPageLayout, COMMAND_CENTER_LAYOUT_VIEWPORTS } from "@dev-mainsequence/command-center-sdk/layout/testing";
 import { buildThemeCssVariableMap, quartzLightTheme } from "@dev-mainsequence/command-center-sdk/theme";
 
 const pageInfo = { pageIndex: 0, pageSize: 25, totalItems: 1, hasNextPage: false, hasPreviousPage: false };
@@ -183,39 +183,45 @@ test("lists registered Binance assets and opens the planned registration flow", 
   await expect(page.getByRole("button", { name: "Plan registration" })).toBeEnabled();
 });
 
-test("uses one Command Center navigation panel and the resource-list shell", async ({ page }) => {
-  await mockApi(page);
-  await page.goto("/assets");
+for (const pointer of ["fine", "coarse"] as const) {
+  test.describe(`${pointer} pointer layout`, () => {
+    test.use({ hasTouch: pointer === "coarse" });
 
-  await expect(page.locator(".cc-application-navigation-shell")).toHaveCount(0);
-  await expect(page.locator(".cc-application-rail")).toHaveCount(0);
-  await expect(page.locator("[data-app-navigation-panel]")).toHaveCount(1);
-  await expect(page.locator("[data-cc-application-page]")).toHaveCount(1);
-  const resourceList = page.locator(".cc-resource-list-page");
-  await expect(resourceList).not.toHaveClass(/cc-resource-list-page--embedded/);
-  await expect(resourceList.getByRole("heading", { level: 1, name: "Registered Binance assets" })).toBeVisible();
-  await expect(page.getByText("BTCUSDT", { exact: true })).toBeVisible();
+    test("uses one Command Center navigation panel and the resource-list shell", async ({ page }) => {
+      await mockApi(page);
+      await page.goto("/assets");
 
-  await assertCommandCenterPageLayout(page);
+      await expect(page.locator(".cc-application-navigation-shell")).toHaveCount(0);
+      await expect(page.locator(".cc-application-rail")).toHaveCount(0);
+      await expect(page.locator("[data-app-navigation-panel]")).toHaveCount(1);
+      await expect(page.locator("[data-cc-application-page]")).toHaveCount(1);
+      const resourceList = page.locator(".cc-resource-list-page");
+      await expect(resourceList).not.toHaveClass(/cc-resource-list-page--embedded/);
+      await expect(resourceList.getByRole("heading", { level: 1, name: "Registered Binance assets" })).toBeVisible();
+      await expect(page.getByText("BTCUSDT", { exact: true })).toBeVisible();
 
-  const lightThemeVariables = buildThemeCssVariableMap({ theme: quartzLightTheme });
-  await page.evaluate((variables) => {
-    for (const [name, value] of Object.entries(variables)) {
-      document.documentElement.style.setProperty(name, value);
-    }
-    document.documentElement.dataset.themeMode = "light";
-  }, lightThemeVariables);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim())).toBe(lightThemeVariables["--background"]);
-  await assertCommandCenterPageLayout(page);
+      await assertCommandCenterPageLayout(page, { viewports: COMMAND_CENTER_LAYOUT_VIEWPORTS.filter(viewport => viewport.pointer === pointer) });
 
-  await page.setViewportSize({ width: 375, height: 812 });
-  await expect(page.locator("[data-app-navigation-panel]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Open Binance Connectors navigation" }).click();
-  await expect(page.locator("[data-app-navigation-panel]")).toBeVisible();
-  await expect(page.locator(".cc-application-rail")).toHaveCount(0);
-  await page.getByRole("button", { name: "Close Binance Connectors navigation" }).click();
-  await expect(page.locator("[data-app-navigation-panel]")).toHaveCount(0);
-});
+      const lightThemeVariables = buildThemeCssVariableMap({ theme: quartzLightTheme });
+      await page.evaluate((variables) => {
+        for (const [name, value] of Object.entries(variables)) {
+          document.documentElement.style.setProperty(name, value);
+        }
+        document.documentElement.dataset.themeMode = "light";
+      }, lightThemeVariables);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--background").trim())).toBe(lightThemeVariables["--background"]);
+      await assertCommandCenterPageLayout(page, { viewports: COMMAND_CENTER_LAYOUT_VIEWPORTS.filter(viewport => viewport.pointer === pointer) });
+
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(page.locator("[data-app-navigation-panel]")).toHaveCount(0);
+      await page.getByRole("button", { name: "Open Binance Connectors navigation" }).click();
+      await expect(page.locator("[data-app-navigation-panel]")).toBeVisible();
+      await expect(page.locator(".cc-application-rail")).toHaveCount(0);
+      await page.getByRole("button", { name: "Close Binance Connectors navigation" }).click();
+      await expect(page.locator("[data-app-navigation-panel]")).toHaveCount(0);
+    });
+  });
+}
 
 test("creates one Universe without exposing a source workflow", async ({ page }) => {
   const requestedPaths: string[] = [];
@@ -279,7 +285,8 @@ test("maintains stablecoin membership from the canonical Universe detail", async
 
 test("populates Universe assets from the discovered resource action", async ({ page }) => {
   await mockApi(page); await page.goto("/universes");
-  const action = page.getByRole("button", { name: "Populate assets", exact: true });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  const action = page.getByRole("menuitem", { name: "Populate assets", exact: true });
   await expect(action).toBeVisible();
   await action.click();
 
@@ -341,10 +348,11 @@ test("shows and plans a Derived Universe bridge", async ({ page }) => {
 
 test("locks an unlocked Universe through the discovered action", async ({ page }) => {
   await mockApi(page); await page.goto("/universes");
-  await expect(page.getByRole("button", { name: "Populate assets", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Remove", exact: true })).toHaveCount(1);
-  const action = page.getByRole("button", { name: "Lock", exact: true });
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Populate assets", exact: true })).toBeEnabled();
+  await expect(page.getByRole("menuitem", { name: "Unlock", exact: true })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Remove", exact: true })).toBeEnabled();
+  const action = page.getByRole("menuitem", { name: "Lock", exact: true });
   await expect(action).toHaveCount(1);
   await expect(action).toBeEnabled();
   await action.click();
