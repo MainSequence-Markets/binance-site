@@ -12,7 +12,7 @@ request's Bearer token against the backend at `MAINSEQUENCE_ENDPOINT`, so give i
 your `mainsequence login` session:
 
 ```bash
-MAINSEQUENCE_ENDPOINT=http://127.0.0.1:8000 uv run uvicorn api.app.main:app --host 127.0.0.1 --port 8321
+MAINSEQUENCE_ENDPOINT=http://local-backend:8000 uv run uvicorn api.app.main:app --host 127.0.0.1 --port 8321
 ```
 
 In development the page sends its API requests to its own Vite dev server under
