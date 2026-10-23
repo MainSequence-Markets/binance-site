@@ -56,7 +56,6 @@ async function fulfill(route: Route) {
   if (path === "/v1/assets") return route.fulfill({ json: { items: [asset, quoteAsset], pageInfo: { ...pageInfo, totalItems: 2 } } });
   if (path === "/v1/assets/currencies") return route.fulfill({ json: { items: [quoteAsset], pageInfo } });
   if (path === `/v1/assets/${asset.uid}`) return route.fulfill({ json: asset });
-  if (path === "/v1/accounts/secret-references") return route.fulfill({ json: { items: [{ name: "BINANCE_API_KEY" }, { name: "BINANCE_API_SECRET" }], pageInfo: { ...pageInfo, totalItems: 2 } } });
   if (path === "/v1/accounts") return route.fulfill({ json: { items: [], pageInfo: { ...pageInfo, totalItems: 0 } } });
   if (path === "/v1/market-data/bar-configurations") return route.fulfill({ json: { items: [bars], pageInfo } });
   if (path === `/v1/market-data/bar-configurations/${bars.uid}`) return route.fulfill({ json: bars });
@@ -237,6 +236,56 @@ for (const pointer of ["fine", "coarse"] as const) {
     });
   });
 }
+
+// binance-connectors ADR 0021: credentials are typed once, stored encrypted by the connector, and
+// never come back. The API returns the key's fingerprint and when the credentials were stored.
+const API_KEY = "AKIAEXAMPLEKEY0123456789";
+const API_SECRET = "hunter2-very-secret-value";
+const account = { uid: "account-1", account_uid: "account-1", unique_identifier: "ab12cd34ef56ab78__BINANCE", account_name: "Treasury spot", account_family: "spot", is_paper: false, account_is_active: true, api_key_fingerprint: "ab12cd34ef56ab78", has_credentials: true, credentials_updated_at: "2026-10-24T10:00:00Z", credentials_updated_by_user_uid: "user-1", can_trade: true, snapshot_time: "2026-10-24T10:00:00Z" };
+
+test("registers an account from typed credentials that never reappear", async ({ page }) => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const requestedPaths: string[] = [];
+  page.on("request", (request) => requestedPaths.push(new URL(request.url()).pathname));
+  await page.route("http://127.0.0.1:8321/**", async (route) => {
+    const url = new URL(route.request().url()); const method = route.request().method();
+    if (url.pathname === "/v1/accounts/registration/preflight" && method === "POST") { bodies.push(route.request().postDataJSON()); return route.fulfill({ json: { allowed: true, detail: "ok", blockers: [], warnings: [] } }); }
+    if (url.pathname === "/v1/accounts" && method === "POST") { bodies.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: account }); }
+    if (url.pathname === "/v1/accounts" && bodies.length) return route.fulfill({ json: { items: [account], pageInfo } });
+    if (url.pathname === `/v1/accounts/${account.uid}`) return route.fulfill({ json: account });
+    if (url.pathname === `/v1/accounts/${account.uid}/holdings/latest`) return route.fulfill({ json: { items: [], pageInfo: { ...pageInfo, totalItems: 0 } } });
+    return fulfill(route);
+  });
+  await page.goto("/accounts");
+  await page.getByRole("button", { name: "Register account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Register Binance account" });
+  await expect(dialog.getByText(/Secret/)).toHaveCount(0);
+  await dialog.getByLabel("Account name").fill("Treasury spot");
+  const keyField = dialog.getByLabel("API key", { exact: true });
+  const secretField = dialog.getByLabel("API secret", { exact: true });
+  await expect(keyField).toHaveAttribute("type", "password");
+  await expect(secretField).toHaveAttribute("type", "password");
+  await expect(dialog.getByRole("button", { name: "Register account" })).toBeDisabled();
+  await keyField.fill(API_KEY);
+  await secretField.fill(API_SECRET);
+  await dialog.getByRole("button", { name: "Register account" }).click();
+  await expect(dialog).toBeHidden();
+
+  const body = { account_name: "Treasury spot", account_family: "spot", environment: "live", api_key: API_KEY, api_secret: API_SECRET };
+  expect(bodies).toEqual([body, body]);
+  expect(requestedPaths.some((path) => path.includes("secret-references"))).toBe(false);
+
+  // The generic discovery mock lists accounts by UID; the detail view shows the account itself.
+  await page.getByRole("cell", { name: account.uid, exact: true }).click();
+  await expect(page.getByText("Treasury spot", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("API key fingerprint", { exact: true })).toBeVisible();
+  await expect(page.getByText("ab12cd34ef56ab78", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Stored encrypted/)).toBeVisible();
+  await expect(page.getByText(/Secret/)).toHaveCount(0);
+  const content = await page.content();
+  expect(content).not.toContain(API_KEY);
+  expect(content).not.toContain(API_SECRET);
+});
 
 test("creates one Universe without exposing a source workflow", async ({ page }) => {
   const requestedPaths: string[] = [];

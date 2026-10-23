@@ -8,7 +8,6 @@ export const API_ENDPOINTS = {
   assetRegistrationOperations: "/v1/assets/registration/operations",
   accounts: "/v1/accounts",
   accountDiscovery: "/v1/accounts/discovery",
-  accountSecretReferences: "/v1/accounts/secret-references",
   barConfigurations: "/v1/market-data/bar-configurations",
   barConfigurationDiscovery: "/v1/market-data/bar-configurations/discovery",
   universes: "/v1/universes",
@@ -112,13 +111,14 @@ export interface Account {
   account_family: "spot" | "usdm_futures";
   is_paper: boolean;
   account_is_active: boolean;
-  api_key_secret_name: string | null;
-  api_secret_secret_name: string | null;
+  /** sha256(api_key)[:16]; the only credential-derived value the API returns (ADR 0021). */
+  api_key_fingerprint: string | null;
+  has_credentials: boolean;
+  credentials_updated_at: string | null;
+  credentials_updated_by_user_uid: string | null;
   can_trade: boolean | null;
   snapshot_time: string | null;
 }
-
-export interface SecretReference { name: string }
 
 export interface Holding {
   time_index: string;

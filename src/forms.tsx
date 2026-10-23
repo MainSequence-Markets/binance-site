@@ -17,7 +17,6 @@ import {
   type PortfolioConfiguration,
   type RebalanceConfiguration,
   type ResourceCollection,
-  type SecretReference,
   type SignalConfiguration,
   type Universe,
 } from "./api";
@@ -137,12 +136,24 @@ function AssetForm({ transport, onClose, onCreated }: FormProps) {
 interface FormProps { transport: ApiTransport; onClose: () => void; onCreated: () => void }
 
 function AccountForm({ transport, onClose, onCreated }: FormProps) {
-  const secrets = useOptions<SecretReference>(transport, API_ENDPOINTS.accountSecretReferences, (item) => ({ value: item.name, label: item.name }));
+  // ADR 0021 (binance-connectors): the key and the secret are sent once, validated against Binance
+  // and stored by the connector in application-encrypted columns. The monitor keeps neither in
+  // state after the request, never lists Secrets, and the API never returns the values.
   const [name, setName] = useState(""); const [family, setFamily] = useState<"spot" | "usdm_futures">("spot");
-  const [keySecret, setKeySecret] = useState<string | null>(null); const [apiSecret, setApiSecret] = useState<string | null>(null);
+  const [apiKey, setApiKey] = useState(""); const [apiSecret, setApiSecret] = useState("");
   const [pending, setPending] = useState(false); const [error, setError] = useState<string | null>(null);
-  async function submit(event: FormEvent) { event.preventDefault(); if (!keySecret || !apiSecret) return; setPending(true); setError(null); try { const body = { account_name: name || null, account_family: family, environment: "live", api_key_secret_name: keySecret, api_secret_secret_name: apiSecret }; await createApiClient(transport).post(`${API_ENDPOINTS.accounts}/registration/preflight`, body); await createApiClient(transport).post<Account>(API_ENDPOINTS.accounts, body); onCreated(); } catch (value) { setError(message(value)); } finally { setPending(false); } }
-  return <form onSubmit={submit}><div className="dialog__body form-stack"><p className="dialog__intro">The monitor stores Secret names only; Binance credentials remain in platform Secret storage.</p><Field label="Account name"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Treasury spot" /></Field><Field label="Account family"><select value={family} onChange={(event) => setFamily(event.target.value as typeof family)}><option value="spot">Spot</option><option value="usdm_futures">USD-M futures</option></select></Field><div className="form-grid form-grid--2"><Field label="API key Secret"><ResourcePicker fullWidth loading={secrets.loading} searchable options={secrets.options} value={keySecret} onValueChange={setKeySecret} placeholder="Select Secret" /></Field><Field label="API secret Secret"><ResourcePicker fullWidth loading={secrets.loading} searchable options={secrets.options} value={apiSecret} onValueChange={setApiSecret} placeholder="Select Secret" /></Field></div><ErrorNotice error={error ?? secrets.error} /></div><Actions pending={pending} submitLabel="Register account" disabled={!keySecret || !apiSecret} onCancel={onClose} /></form>;
+  const ready = apiKey.trim().length > 0 && apiSecret.trim().length > 0;
+  async function submit(event: FormEvent) {
+    event.preventDefault(); if (!ready) return; setPending(true); setError(null);
+    try {
+      const body = { account_name: name || null, account_family: family, environment: "live", api_key: apiKey.trim(), api_secret: apiSecret.trim() };
+      await createApiClient(transport).post(`${API_ENDPOINTS.accounts}/registration/preflight`, body);
+      await createApiClient(transport).post<Account>(API_ENDPOINTS.accounts, body);
+      setApiKey(""); setApiSecret("");
+      onCreated();
+    } catch (value) { setError(message(value)); } finally { setPending(false); }
+  }
+  return <form onSubmit={submit} autoComplete="off"><div className="dialog__body form-stack"><p className="dialog__intro">The key and secret are validated against Binance and stored encrypted by the connector. They are sent once and never shown again; only the key's fingerprint is kept visible.</p><Field label="Account name"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Treasury spot" /></Field><Field label="Account family"><select value={family} onChange={(event) => setFamily(event.target.value as typeof family)}><option value="spot">Spot</option><option value="usdm_futures">USD-M futures</option></select></Field><div className="form-grid form-grid--2"><Field label="API key"><input type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="Binance API key" /></Field><Field label="API secret"><input type="password" autoComplete="new-password" spellCheck={false} value={apiSecret} onChange={(event) => setApiSecret(event.target.value)} placeholder="Binance API secret" /></Field></div><ErrorNotice error={error} /></div><Actions pending={pending} submitLabel="Register account" disabled={!ready} onCancel={onClose} /></form>;
 }
 
 function BarConfigurationForm({ transport, onClose, onCreated }: FormProps) {
