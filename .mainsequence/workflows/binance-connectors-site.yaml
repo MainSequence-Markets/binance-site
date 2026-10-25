@@ -1,10 +1,9 @@
-api_version: 2.2.0
+api_version: "2.3.0"
 name: binance-connectors-site
 resources:
 - key: binance-connectors-site
-  kind: resource_release
+  kind: static_site
   spec:
-    release_kind: static_site
     name: Binance Connectors
     root_directory: ''
     framework: vite
@@ -13,7 +12,13 @@ resources:
     routing_mode: spa
     spa_entry_file: /index.html
     build_environment:
-      VITE_FASTAPI_RESOURCE_RELEASE_UID: fbe07186-0491-44a6-8507-756226300475
+      # Names the Binance Connectors API instead of pinning its release UID. Main Sequence
+      # resolves it to that API's release UID in this site's Environment at every build, and
+      # rebuilds the site when the API is re-created.
+      VITE_FASTAPI_RESOURCE_RELEASE_UID:
+        resource_release:
+          repository: binance-connectors
+          key: binance-connectors-api
     automatic_redeployment:
       enabled: true
       tag_regex: null

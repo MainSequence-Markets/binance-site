@@ -8,28 +8,42 @@ import {
   createApiClient,
   formatDate,
   formatNumber,
+  normalizeSymbols,
   type Account,
   type ApiTransport,
   type Asset,
   type BarConfiguration,
   type BarConfigurationResolution,
+  type DerivedUniverse,
+  type DerivedUniverseMapping,
+  type ConfigurationJobRun,
   type Holding,
-  type JobRun,
+  JOB_AWAITING_PUSH,
   type JobRunAccepted,
+  type JobRunStatus,
+  lifecycleLabel,
   type PortfolioConfiguration,
   type RebalanceConfiguration,
   type ResourceCollection,
+  type RuntimeJob,
   type SignalConfiguration,
   type SignalObservations,
   type Universe,
-  type UniverseSource,
 } from "./api";
 
-export type DetailKind = "asset" | "account" | "bars" | "source" | "universe" | "signal" | "rebalance" | "portfolio";
+export type DetailKind = "asset" | "account" | "bars" | "universe" | "derived-universe" | "signal" | "rebalance" | "portfolio";
 
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : "The request failed."; }
+
+/** The kind's shared Job schedule, declared in the binance-connectors workflow file. */
+function jobSchedule(job: RuntimeJob | null) {
+  if (!job) return JOB_AWAITING_PUSH;
+  if (job.schedule_type === "crontab") return `${job.schedule_expression ?? ""} ${job.schedule_timezone ?? "UTC"}`.trim();
+  if (job.schedule_type === "interval") return `Every ${job.schedule_every ?? 1} ${job.schedule_period ?? "days"}`;
+  return "No schedule";
+}
 function itemPath(kind: DetailKind, uid: string) {
-  const base = kind === "asset" ? API_ENDPOINTS.assets : kind === "account" ? API_ENDPOINTS.accounts : kind === "bars" ? API_ENDPOINTS.barConfigurations : kind === "source" ? API_ENDPOINTS.universeSources : kind === "universe" ? API_ENDPOINTS.universes : kind === "signal" ? API_ENDPOINTS.signalJobs : kind === "rebalance" ? API_ENDPOINTS.rebalanceConfigurations : API_ENDPOINTS.portfolioConfigurations;
+  const base = kind === "asset" ? API_ENDPOINTS.assets : kind === "account" ? API_ENDPOINTS.accounts : kind === "bars" ? API_ENDPOINTS.barConfigurations : kind === "universe" ? API_ENDPOINTS.universes : kind === "derived-universe" ? API_ENDPOINTS.derivedUniverses : kind === "signal" ? API_ENDPOINTS.signalJobs : kind === "rebalance" ? API_ENDPOINTS.rebalanceConfigurations : API_ENDPOINTS.portfolioConfigurations;
   return `${base}/${encodeURIComponent(uid)}`;
 }
 
@@ -54,7 +68,7 @@ function Shell({ kind, uid, title, loading, error, onBack, summary, children, ac
 
 function DataList({ rows }: { rows: Array<{ label: string; value: ReactNode }> }) { return <dl className="data-list">{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>; }
 
-function RunsTable({ runs }: { runs: JobRun[] }) { return runs.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Status</th><th>Started</th><th>Ended</th><th>Commit</th></tr></thead><tbody>{runs.map((run) => <tr key={run.uid}><td><span className={`status-pill status-pill--${run.status.toLowerCase()}`}>{run.status}</span></td><td>{formatDate(run.execution_start)}</td><td>{formatDate(run.execution_end)}</td><td><code>{run.commit_hash?.slice(0, 8) ?? "—"}</code></td></tr>)}</tbody></table></div> : <p className="empty-copy">No JobRuns have been recorded yet.</p>; }
+function RunsTable({ runs }: { runs: ConfigurationJobRun[] }) { return runs.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Status</th><th>Started</th><th>Ended</th><th>Commit</th><th>Failure</th></tr></thead><tbody>{runs.map((run) => <tr key={run.uid}><td><span className={`status-pill status-pill--${run.status.toLowerCase()}`}>{run.status}</span></td><td>{formatDate(run.execution_start)}</td><td>{formatDate(run.execution_end)}</td><td><code>{run.commit_hash?.slice(0, 8) ?? "—"}</code></td><td>{run.failure_message ?? "—"}</td></tr>)}</tbody></table></div> : <p className="empty-copy">No JobRuns have been recorded yet.</p>; }
 
 function AssetDetail({ uid, transport, onBack }: DetailProps) {
   const state = useDetail<Asset>(transport, "asset", uid); const item = state.item;
@@ -68,7 +82,7 @@ function AccountDetail({ uid, transport, onBack, onChanged }: DetailProps) {
   const loadHoldings = useCallback(async () => { try { const response = await state.api.get<ResourceCollection<Holding>>(`${itemPath("account", uid)}/holdings/latest?limit=100&offset=0`); setHoldings(response.items); } catch (value) { state.setError(errorMessage(value)); } }, [state.api, state.setError, uid]);
   useEffect(() => { void loadHoldings(); }, [loadHoldings]);
   async function action(actionName: "refresh" | "capture") { setPending(true); setNotice(null); try { if (actionName === "refresh") await state.api.post(`${itemPath("account", uid)}/actions/refresh`); else await state.api.post(`${itemPath("account", uid)}/holdings/actions/capture`, {}); setNotice(actionName === "refresh" ? "Account metadata refreshed." : "Holdings snapshot captured."); state.reload(); await loadHoldings(); onChanged(); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
-  return <Shell kind="account" uid={uid} title={item?.account_name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void action("refresh")}><RefreshCw size={15} /> Refresh</button><button className="button button--primary" disabled={pending} onClick={() => void action("capture")}><Activity size={15} /> Capture holdings</button></>} summary={item ? <Summary id={item.uid} type="Binance Account" title={item.account_name} badges={[{ key: "state", label: item.account_is_active ? "Active" : "Inactive", tone: item.account_is_active ? "success" : "default" }, { key: "family", label: item.account_family }]} fields={[{ key: "identifier", label: "Identifier", value: item.unique_identifier }, { key: "key-secret", label: "API key Secret", value: item.api_key_secret_name }, { key: "api-secret", label: "API secret Secret", value: item.api_secret_secret_name }, { key: "snapshot", label: "Last refresh", value: formatDate(item.snapshot_time) }]} stats={[{ key: "holdings", label: "Current holdings", value: holdings.length, display: String(holdings.length) }]} /> : undefined}><Notice message={notice} tone="success" /><ApplicationCard header={<div className="card-heading"><div><span className="eyebrow">Latest snapshot</span><h3>Holdings</h3></div><span>{holdings.length} positions</span></div>} contentPadding="none">{holdings.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Asset</th><th>Quantity</th><th>Direction</th><th>Captured</th></tr></thead><tbody>{holdings.map((holding) => <tr key={`${holding.holdings_set_uid}:${holding.asset_identifier}`}><td>{holding.asset_identifier}</td><td>{formatNumber(holding.quantity, 8)}</td><td>{holding.direction === 1 ? "Long" : "Short"}</td><td>{formatDate(holding.time_index)}</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Capture holdings to create the first snapshot.</p>}</ApplicationCard></Shell>;
+  return <Shell kind="account" uid={uid} title={item?.account_name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void action("refresh")}><RefreshCw size={15} /> Refresh</button><button className="button button--primary" disabled={pending} onClick={() => void action("capture")}><Activity size={15} /> Capture holdings</button></>} summary={item ? <Summary id={item.uid} type="Binance Account" title={item.account_name} badges={[{ key: "state", label: item.account_is_active ? "Active" : "Inactive", tone: item.account_is_active ? "success" : "default" }, { key: "family", label: item.account_family }]} fields={[{ key: "identifier", label: "Identifier", value: item.unique_identifier }, { key: "fingerprint", label: "API key fingerprint", value: item.api_key_fingerprint ?? "—" }, { key: "credentials", label: "Credentials", value: item.has_credentials ? `Stored encrypted ${formatDate(item.credentials_updated_at)}${item.credentials_updated_by_user_uid ? ` by ${item.credentials_updated_by_user_uid}` : ""}` : "Not stored" }, { key: "snapshot", label: "Last refresh", value: formatDate(item.snapshot_time) }]} stats={[{ key: "holdings", label: "Current holdings", value: holdings.length, display: String(holdings.length) }]} /> : undefined}><Notice message={notice} tone="success" /><ApplicationCard header={<div className="card-heading"><div><span className="eyebrow">Latest snapshot</span><h3>Holdings</h3></div><span>{holdings.length} positions</span></div>} contentPadding="none">{holdings.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Asset</th><th>Quantity</th><th>Direction</th><th>Captured</th></tr></thead><tbody>{holdings.map((holding) => <tr key={`${holding.holdings_set_uid}:${holding.asset_identifier}`}><td>{holding.asset_identifier}</td><td>{formatNumber(holding.quantity, 8)}</td><td>{holding.direction === 1 ? "Long" : "Short"}</td><td>{formatDate(holding.time_index)}</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Capture holdings to create the first snapshot.</p>}</ApplicationCard></Shell>;
 }
 
 function BarsDetail({ uid, transport, onBack, onChanged }: DetailProps) {
@@ -78,28 +92,291 @@ function BarsDetail({ uid, transport, onBack, onChanged }: DetailProps) {
   return <Shell kind="bars configuration" uid={uid} title={item?.name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void resolve()}><CheckCircle2 size={15} /> Resolve</button><button className="button button--danger" disabled={pending} onClick={() => void remove()}><Trash2 size={15} /> Delete</button></>} summary={item ? <Summary id={item.uid} type="Binance Bars Configuration" title={item.name} badges={[{ key: "enabled", label: item.enabled ? "Enabled" : "Disabled", tone: item.enabled ? "success" : "default" }, { key: "frequency", label: item.frequency_id }]} fields={[{ key: "kind", label: "Bar kind", value: item.bar_kind.replace("_", " ") }, { key: "updated", label: "Updated", value: formatDate(item.updated_at) }]} stats={[]} /> : undefined}>{resolution ? <ApplicationCard header={<h3>Resolved market data</h3>}><DataList rows={[{ label: "Dataset", value: resolution.dataset_identifier }, { label: "Cadence", value: resolution.cadence }, { label: "Columns", value: resolution.columns.join(", ") }]} /></ApplicationCard> : <ApplicationCard><p className="empty-copy">Resolve this domain profile to verify its internally managed Binance bars dataset. Portfolios store only this configuration UID.</p></ApplicationCard>}</Shell>;
 }
 
-function SourceDetail({ uid, transport, onBack, onChanged }: DetailProps) {
-  const state = useDetail<UniverseSource>(transport, "source", uid); const item = state.item; const [preview, setPreview] = useState<Record<string, unknown> | null>(null); const [pending, setPending] = useState(false);
-  async function runPreview() { setPending(true); state.setError(null); try { setPreview(await state.api.post<Record<string, unknown>>(`${itemPath("source", uid)}/preview`)); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
-  async function remove() { if (!window.confirm("Delete this Universe source?")) return; setPending(true); try { await state.api.delete(itemPath("source", uid)); onChanged(); onBack(); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
-  return <Shell kind="universe source" uid={uid} title={item?.name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void runPreview()}><Play size={15} /> Preview</button><button className="button button--danger" disabled={pending} onClick={() => void remove()}><Trash2 size={15} /> Delete</button></>} summary={item ? <Summary id={item.uid} type="Market-cap Universe Source" title={item.name} badges={[{ key: "provider", label: item.provider }, { key: "enabled", label: item.enabled ? "Enabled" : "Disabled", tone: item.enabled ? "success" : "default" }]} fields={[{ key: "kind", label: "Source kind", value: item.source_kind }, { key: "denomination", label: "Denomination", value: item.denomination }, { key: "stablecoins", label: "Stablecoins", value: item.exclude_stablecoins ? "Excluded" : "Included" }, { key: "excluded", label: "Excluded currencies", value: item.excluded_currency_symbols.join(", ") || "None" }, { key: "updated", label: "Updated", value: formatDate(item.updated_at) }]} stats={[{ key: "top", label: "Top currencies", value: item.top_n, display: String(item.top_n) }]} /> : undefined}>{preview ? <ApplicationCard header={<h3>Current extraction preview</h3>}><pre className="result-summary">{JSON.stringify(preview, null, 2)}</pre></ApplicationCard> : <ApplicationCard><p className="empty-copy">Preview this source to inspect the current CoinLore extraction plan before creating or refreshing a Universe.</p></ApplicationCard>}</Shell>;
+function UniverseDetail({ uid, transport, onBack, onChanged }: DetailProps) {
+  const state = useDetail<Universe>(transport, "universe", uid);
+  const item = state.item;
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [stablecoinSymbols, setStablecoinSymbols] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const isStablecoinUniverse = item?.source_kind === "stablecoins";
+
+  const loadAssets = useCallback(async () => {
+    try {
+      const response = await state.api.get<ResourceCollection<Asset>>(
+        itemPath("universe", uid) + "/assets?limit=100&offset=0",
+      );
+      setAssets(response.items);
+    } catch (value) {
+      state.setError(errorMessage(value));
+    }
+  }, [state.api, state.setError, uid]);
+
+  useEffect(() => { void loadAssets(); }, [loadAssets]);
+  useEffect(() => {
+    if (!isStablecoinUniverse) return;
+    setStablecoinSymbols(
+      assets
+        .map((asset) => asset.display_symbol ?? asset.binance_symbol)
+        .filter(Boolean)
+        .join("\n"),
+    );
+  }, [assets, isStablecoinUniverse]);
+
+  async function run(execute: boolean) {
+    setPending(true);
+    setNotice(null);
+    state.setError(null);
+    try {
+      setResult(await state.api.post<Record<string, unknown>>(
+        API_ENDPOINTS.universes + "/run",
+        { selection: { mode: "explicit", uids: [uid] }, options: { execute } },
+      ));
+      if (execute) {
+        state.reload();
+        await loadAssets();
+        onChanged();
+      }
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function saveStablecoins() {
+    const currencySymbols = normalizeSymbols(stablecoinSymbols);
+    if (!currencySymbols.length) {
+      state.setError("The Stablecoins Universe must contain at least one symbol.");
+      return;
+    }
+    setPending(true);
+    setNotice(null);
+    state.setError(null);
+    try {
+      await state.api.patch<Universe>(
+        itemPath("universe", uid),
+        { currency_symbols: currencySymbols },
+      );
+      setNotice("Stablecoin quote assets updated.");
+      state.reload();
+      await loadAssets();
+      onChanged();
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const detailActions = isStablecoinUniverse ? undefined : (
+    <>
+      <button className="button button--secondary" disabled={pending} onClick={() => void run(false)}>
+        <Play size={15} /> Plan refresh
+      </button>
+      <button className="button button--primary" disabled={pending || item?.is_locked} onClick={() => void run(true)}>
+        <RefreshCw size={15} /> Refresh membership
+      </button>
+    </>
+  );
+
+  return <Shell
+    kind="universe"
+    uid={uid}
+    title={item?.display_name}
+    {...state}
+    onBack={onBack}
+    actions={detailActions}
+    summary={item ? <Summary
+      id={item.uid}
+      type="Asset Universe"
+      title={item.display_name}
+      badges={[
+        { key: "state", label: item.is_locked ? "Locked" : "Unlocked", tone: item.is_locked ? "default" : "success" },
+        { key: "provider", label: isStablecoinUniverse ? "Manual membership" : item.provider },
+      ]}
+      fields={isStablecoinUniverse ? [
+        { key: "category", label: "Asset Category", value: item.asset_category?.unique_identifier ?? item.asset_category_uid },
+        { key: "purpose", label: "Purpose", value: "Quote assets for Futures and portfolio valuation" },
+      ] : [
+        { key: "category", label: "Asset Category", value: item.asset_category?.unique_identifier ?? item.asset_category_uid },
+        { key: "denomination", label: "Market-cap denomination", value: item.denomination },
+        { key: "stablecoins", label: "Stablecoins", value: item.exclude_stablecoins ? "Excluded" : "Included" },
+        { key: "excluded", label: "Excluded currencies", value: item.excluded_currency_symbols.join(", ") || "None" },
+      ]}
+      stats={isStablecoinUniverse ? [
+        { key: "assets", label: "Stablecoins", value: item.asset_count, display: String(item.asset_count) },
+      ] : [
+        { key: "assets", label: "Currencies", value: item.asset_count, display: String(item.asset_count) },
+        { key: "target", label: "Target top N", value: item.top_n, display: String(item.top_n) },
+      ]}
+    /> : undefined}
+  >
+    <Notice message={notice} tone="success" />
+    <ApplicationCardGrid minimumCardWidth="24rem">
+      {isStablecoinUniverse ? <ApplicationCard header={<h3>Maintain stablecoin quote assets</h3>}>
+        <div className="form-stack">
+          <p className="dialog__intro">These symbols are registered as currency Assets and are the only choices shown in Futures and portfolio quote-asset pickers.</p>
+          <label className="field">
+            <span className="field__label">Stablecoin symbols</span>
+            <textarea
+              rows={8}
+              value={stablecoinSymbols}
+              onChange={(event) => setStablecoinSymbols(event.target.value)}
+              disabled={pending || item?.is_locked}
+              placeholder="USDT\nUSDC"
+            />
+            <span className="field__hint">Separate symbols with commas, spaces, or new lines.</span>
+          </label>
+          <div className="button-row">
+            <button
+              className="button button--primary"
+              type="button"
+              disabled={pending || item?.is_locked || !normalizeSymbols(stablecoinSymbols).length}
+              onClick={() => void saveStablecoins()}
+            >
+              <CheckCircle2 size={15} /> {pending ? "Saving…" : "Save stablecoins"}
+            </button>
+          </div>
+        </div>
+      </ApplicationCard> : null}
+      <ApplicationCard header={<h3>Registered currencies</h3>} contentPadding="none">
+        {assets.length ? <div className="table-wrap"><table className="compact-table">
+          <thead><tr><th>Symbol</th><th>Family</th><th>Identifier</th></tr></thead>
+          <tbody>{assets.map((asset) => <tr key={asset.uid}>
+            <td>{asset.display_symbol ?? asset.binance_symbol}</td>
+            <td>{asset.asset_family}</td>
+            <td><code>{asset.unique_identifier}</code></td>
+          </tr>)}</tbody>
+        </table></div> : <p className="empty-copy empty-copy--padded">
+          {isStablecoinUniverse ? "No stablecoin membership is registered." : "Run the Universe to materialize membership."}
+        </p>}
+      </ApplicationCard>
+      {!isStablecoinUniverse && result ? <ApplicationCard header={<h3>Latest run result</h3>}>
+        <pre className="result-summary">{JSON.stringify(result, null, 2)}</pre>
+      </ApplicationCard> : null}
+    </ApplicationCardGrid>
+  </Shell>;
 }
 
-function UniverseDetail({ uid, transport, onBack, onChanged }: DetailProps) {
-  const state = useDetail<Universe>(transport, "universe", uid); const item = state.item; const [assets, setAssets] = useState<Asset[]>([]); const [result, setResult] = useState<Record<string, unknown> | null>(null); const [pending, setPending] = useState(false);
-  const loadAssets = useCallback(async () => { try { const response = await state.api.get<ResourceCollection<Asset>>(`${itemPath("universe", uid)}/assets?limit=100&offset=0`); setAssets(response.items); } catch (value) { state.setError(errorMessage(value)); } }, [state.api, state.setError, uid]);
-  useEffect(() => { void loadAssets(); }, [loadAssets]);
-  async function run(execute: boolean) { setPending(true); state.setError(null); try { setResult(await state.api.post<Record<string, unknown>>(`${API_ENDPOINTS.universes}/run`, { selection: { mode: "explicit", uids: [uid] }, options: { execute } })); if (execute) { state.reload(); await loadAssets(); onChanged(); } } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
-  return <Shell kind="universe" uid={uid} title={item?.display_name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void run(false)}><Play size={15} /> Plan refresh</button><button className="button button--primary" disabled={pending || item?.is_locked} onClick={() => void run(true)}><RefreshCw size={15} /> Refresh membership</button></>} summary={item ? <Summary id={item.uid} type="Asset Universe" title={item.display_name} badges={[{ key: "state", label: item.is_locked ? "Locked" : "Unlocked", tone: item.is_locked ? "default" : "success" }, { key: "provider", label: item.provider }]} fields={[{ key: "source", label: "Source UID", value: item.source_uid }, { key: "category", label: "Asset Category", value: item.asset_category?.unique_identifier ?? item.asset_category_uid }, { key: "denomination", label: "Market-cap denomination", value: item.denomination }, { key: "stablecoins", label: "Stablecoins", value: item.exclude_stablecoins ? "Excluded" : "Included" }, { key: "excluded", label: "Excluded currencies", value: item.excluded_currency_symbols.join(", ") || "None" }]} stats={[{ key: "assets", label: "Currencies", value: item.asset_count, display: String(item.asset_count) }, { key: "target", label: "Target top N", value: item.top_n, display: String(item.top_n) }]} /> : undefined}><ApplicationCardGrid minimumCardWidth="24rem"><ApplicationCard header={<h3>Registered currencies</h3>} contentPadding="none">{assets.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Symbol</th><th>Family</th><th>Identifier</th></tr></thead><tbody>{assets.map((asset) => <tr key={asset.uid}><td>{asset.display_symbol ?? asset.binance_symbol}</td><td>{asset.asset_family}</td><td><code>{asset.unique_identifier}</code></td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Run the Universe to materialize membership.</p>}</ApplicationCard>{result ? <ApplicationCard header={<h3>Latest run result</h3>}><pre className="result-summary">{JSON.stringify(result, null, 2)}</pre></ApplicationCard> : null}</ApplicationCardGrid></Shell>;
+function DerivedUniverseDetail({ uid, transport, onBack, onChanged }: DetailProps) {
+  const state = useDetail<DerivedUniverse>(transport, "derived-universe", uid);
+  const item = state.item;
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [mappings, setMappings] = useState<DerivedUniverseMapping[]>([]);
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const loadRelated = useCallback(async () => {
+    try {
+      const [assetResponse, mappingResponse] = await Promise.all([
+        state.api.get<ResourceCollection<Asset>>(`${itemPath("derived-universe", uid)}/assets?limit=100&offset=0`),
+        state.api.get<DerivedUniverseMapping[]>(`${itemPath("derived-universe", uid)}/mappings?active_only=true`),
+      ]);
+      setAssets(assetResponse.items);
+      setMappings(mappingResponse);
+    } catch (value) {
+      state.setError(errorMessage(value));
+    }
+  }, [state.api, state.setError, uid]);
+
+  useEffect(() => { void loadRelated(); }, [loadRelated]);
+
+  async function materialize(execute: boolean) {
+    setPending(true);
+    state.setError(null);
+    try {
+      setResult(await state.api.post<Record<string, unknown>>(`${itemPath("derived-universe", uid)}/materialize?execute=${String(execute)}`, {}));
+      if (execute) {
+        state.reload();
+        await loadRelated();
+        onChanged();
+      }
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function toggleLock() {
+    if (!item) return;
+    setPending(true);
+    state.setError(null);
+    try {
+      await state.api.patch(itemPath("derived-universe", uid), { is_locked: !item.is_locked });
+      state.reload();
+      onChanged();
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm("Delete this Derived Universe and its mapping rows?")) return;
+    setPending(true);
+    state.setError(null);
+    try {
+      await state.api.delete(itemPath("derived-universe", uid));
+      onChanged();
+      onBack();
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <Shell
+    kind="derived universe"
+    uid={uid}
+    title={item?.display_name}
+    {...state}
+    onBack={onBack}
+    actions={<>
+      <button className="button button--secondary" disabled={pending} onClick={() => void materialize(false)}><Play size={15} /> Plan bridge</button>
+      <button className="button button--primary" disabled={pending || item?.is_locked} onClick={() => void materialize(true)}><RefreshCw size={15} /> Materialize</button>
+      <button className="button button--secondary" disabled={pending || !item} onClick={() => void toggleLock()}>{item?.is_locked ? "Unlock" : "Lock"}</button>
+      <button className="button button--danger" disabled={pending} onClick={() => void remove()}><Trash2 size={15} /> Delete</button>
+    </>}
+    summary={item ? <Summary
+      id={item.uid}
+      type="Derived Universe"
+      title={item.display_name}
+      badges={[
+        { key: "state", label: item.is_locked ? "Locked" : "Unlocked", tone: item.is_locked ? "default" : "success" },
+        { key: "target", label: item.target_type === "usdm_perpetual" ? "USD-M perpetual" : "Base currency" },
+      ]}
+      fields={[
+        { key: "source", label: "Source Universe", value: item.source_universe_uid },
+        { key: "quote", label: "Futures quote Asset", value: item.valuation_quote_asset_uid ?? "Not applicable" },
+        { key: "category", label: "Target Asset Category", value: item.asset_category?.unique_identifier ?? item.asset_category_uid },
+        { key: "materialized", label: "Last materialized", value: formatDate(item.last_materialized_at) },
+      ]}
+      stats={[
+        { key: "assets", label: "Target Assets", value: item.asset_count, display: String(item.asset_count) },
+        { key: "mappings", label: "Active mappings", value: item.mapping_count, display: String(item.mapping_count) },
+      ]}
+    /> : undefined}
+  >
+    <ApplicationCardGrid minimumCardWidth="28rem">
+      <ApplicationCard header={<h3>Target Assets</h3>} contentPadding="none">{assets.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Asset</th><th>Family</th><th>Identifier</th></tr></thead><tbody>{assets.map((asset) => <tr key={asset.uid}><td>{asset.display_symbol ?? asset.binance_symbol}</td><td>{asset.asset_family}</td><td><code>{asset.unique_identifier}</code></td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Materialize the bridge to populate its target Assets.</p>}</ApplicationCard>
+      <ApplicationCard header={<h3>Currency-to-target mappings</h3>} contentPadding="none">{mappings.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Rank</th><th>Source currency</th><th>Target Asset</th><th>Binance symbol</th></tr></thead><tbody>{mappings.map((mapping) => <tr key={mapping.uid}><td>{mapping.provider_rank}</td><td><code>{mapping.source_asset_identifier}</code></td><td><code>{mapping.target_asset_identifier}</code></td><td>{mapping.binance_symbol ?? "—"}</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">No active mapping evidence has been materialized.</p>}</ApplicationCard>
+      {result ? <ApplicationCard header={<h3>Latest bridge result</h3>}><pre className="result-summary">{JSON.stringify(result, null, 2)}</pre></ApplicationCard> : null}
+    </ApplicationCardGrid>
+  </Shell>;
 }
 
 function SignalDetail({ uid, transport, onBack, onChanged }: DetailProps) {
-  const state = useDetail<SignalConfiguration>(transport, "signal", uid); const item = state.item; const [observations, setObservations] = useState<SignalObservations | null>(null); const [runs, setRuns] = useState<JobRun[]>([]); const [currentRun, setCurrentRun] = useState<JobRun | null>(null); const [pending, setPending] = useState(false); const [notice, setNotice] = useState<string | null>(null);
-  const loadRelated = useCallback(async () => { const api = state.api; const [observationResult, runResult] = await Promise.allSettled([api.get<SignalObservations>(`${itemPath("signal", uid)}/observations?limit=100`), api.get<JobRun[]>(`${itemPath("signal", uid)}/runs?limit=25`)]); if (observationResult.status === "fulfilled") setObservations(observationResult.value); if (runResult.status === "fulfilled") setRuns(runResult.value); }, [state.api, uid]);
+  const state = useDetail<SignalConfiguration>(transport, "signal", uid); const item = state.item; const [observations, setObservations] = useState<SignalObservations | null>(null); const [runs, setRuns] = useState<ConfigurationJobRun[]>([]); const [currentRun, setCurrentRun] = useState<JobRunStatus | null>(null); const [pending, setPending] = useState(false); const [notice, setNotice] = useState<string | null>(null);
+  const loadRelated = useCallback(async () => { const api = state.api; const [observationResult, runResult] = await Promise.allSettled([api.get<SignalObservations>(`${itemPath("signal", uid)}/observations?limit=100`), api.get<ConfigurationJobRun[]>(`${itemPath("signal", uid)}/runs?limit=25`)]); if (observationResult.status === "fulfilled") setObservations(observationResult.value); if (runResult.status === "fulfilled") setRuns(runResult.value); }, [state.api, uid]);
   useEffect(() => { void loadRelated(); }, [loadRelated]);
-  async function action(actionName: "run" | "pause" | "reconcile") { setPending(true); setNotice(null); state.setError(null); try { const response = await state.api.post<Record<string, unknown> | JobRunAccepted>(`${itemPath("signal", uid)}/actions/${actionName}`, {}); if (actionName === "run" && "status_url" in response) { let run = await state.api.get<JobRun>(String(response.status_url)); setCurrentRun(run); while (["QUEUED", "PENDING", "RUNNING"].includes(run.status.toUpperCase())) { await new Promise((resolve) => window.setTimeout(resolve, Math.max(500, Number(response.poll_after_ms) || 1000))); run = await state.api.get<JobRun>(String(response.status_url)); setCurrentRun(run); } setNotice(`Signal JobRun ${run.status.toLowerCase()}.`); } else setNotice(`Signal ${actionName} completed.`); state.reload(); await loadRelated(); onChanged(); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
+  async function action(actionName: "run" | "pause" | "resume" | "reconcile") { setPending(true); setNotice(null); state.setError(null); try { const response = await state.api.post<Record<string, unknown> | JobRunAccepted>(`${itemPath("signal", uid)}/actions/${actionName}`, {}); if (actionName === "run" && "status_url" in response) { let run = await state.api.get<JobRunStatus>(String(response.status_url)); setCurrentRun(run); while (["QUEUED", "PENDING", "RUNNING"].includes(run.status.toUpperCase())) { await new Promise((resolve) => window.setTimeout(resolve, Math.max(500, Number(response.poll_after_ms) || 1000))); run = await state.api.get<JobRunStatus>(String(response.status_url)); setCurrentRun(run); } setNotice(`Signal JobRun ${run.status.toLowerCase()}.`); } else setNotice(`Signal ${actionName} completed.`); state.reload(); await loadRelated(); onChanged(); } catch (value) { state.setError(errorMessage(value)); } finally { setPending(false); } }
   const latestIndex = observations?.time_indexes.at(-1); const latestWeights = observations?.assets.map((asset) => ({ asset, weight: asset.weights.at(-1) })).filter((row) => row.weight !== null && row.weight !== undefined).sort((left, right) => Number(right.weight) - Number(left.weight)) ?? [];
-  return <Shell kind="signal" uid={uid} title={item?.name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void action("reconcile")}><RefreshCw size={15} /> Reconcile</button>{item?.lifecycle_state === "ready" ? <button className="button button--secondary" disabled={pending} onClick={() => void action("pause")}>Pause</button> : null}<button className="button button--primary" disabled={pending} onClick={() => void action("run")}><Play size={15} /> Run now</button></>} summary={item ? <Summary id={item.uid} type="Market-cap Signal" title={item.name} badges={[{ key: "state", label: item.lifecycle_state, tone: item.lifecycle_state === "ready" ? "success" : "default" }, { key: "weighting", label: item.weighting_method }]} fields={[{ key: "universe", label: "Universe UID", value: item.universe_uid }, { key: "market-cap", label: "Market-cap dataset", value: "Canonical BinanceMarketCapTS (automatic)" }, { key: "signal", label: "Signal UID", value: item.signal_uid }, { key: "job", label: "Job UID", value: item.job_uid ?? "Provisioning" }]} stats={[{ key: "observations", label: "Observations", value: observations?.observation_count ?? 0, display: String(observations?.observation_count ?? 0) }, { key: "assets", label: "Weighted assets", value: observations?.asset_count ?? 0, display: String(observations?.asset_count ?? 0) }]} /> : undefined}><Notice message={notice} tone="success" />{currentRun ? <Notice message={`JobRun ${currentRun.uid}: ${currentRun.status}${currentRun.error ? ` — ${currentRun.error.message}` : ""}`} tone={currentRun.status.toUpperCase() === "FAILED" ? "danger" : "default"} /> : null}<ApplicationCardGrid minimumCardWidth="28rem"><ApplicationCard header={<div className="card-heading"><div><span className="eyebrow">Latest observation</span><h3>Market-cap weights</h3></div><span>{formatDate(latestIndex)}</span></div>} contentPadding="none">{latestWeights.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Base currency</th><th>Weight</th></tr></thead><tbody>{latestWeights.map(({ asset, weight }) => <tr key={asset.asset_identifier}><td>{asset.symbol ?? asset.name ?? asset.asset_identifier}</td><td>{formatNumber(Number(weight) * 100, 3)}%</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Run the signal to publish the first weight observation.</p>}</ApplicationCard><ApplicationCard header={<h3>Recent JobRuns</h3>} contentPadding="none"><RunsTable runs={runs} /></ApplicationCard></ApplicationCardGrid></Shell>;
+  return <Shell kind="signal" uid={uid} title={item?.name} {...state} onBack={onBack} actions={<><button className="button button--secondary" disabled={pending} onClick={() => void action("reconcile")}><RefreshCw size={15} /> Reconcile</button>{item ? <button className="button button--secondary" disabled={pending} onClick={() => void action(item.scheduled ? "pause" : "resume")}>{item.scheduled ? "Pause" : "Resume"}</button> : null}<button className="button button--primary" disabled={pending} onClick={() => void action("run")}><Play size={15} /> Run now</button></>} summary={item ? <Summary id={item.uid} type="Market-cap Signal" title={item.name} badges={[{ key: "state", label: lifecycleLabel(item.lifecycle_state), tone: item.lifecycle_state === "ready" ? "success" : item.lifecycle_state === "provisioning" ? "warning" : "default" }, { key: "weighting", label: item.weighting_method }]} fields={[{ key: "derived-universe", label: "Derived Universe UID", value: item.derived_universe_uid ?? "Legacy source Universe" }, { key: "market-cap", label: "Market-cap dataset", value: "Canonical BinanceMarketCapTS (automatic)" }, { key: "signal", label: "Signal UID", value: item.signal_uid }, { key: "scheduled", label: "Scheduled run", value: item.scheduled ? "Included" : "Paused" }, { key: "schedule", label: "Shared Job schedule", value: jobSchedule(item.job) }, { key: "job", label: "Job UID", value: item.job_uid ?? JOB_AWAITING_PUSH }]} stats={[{ key: "observations", label: "Observations", value: observations?.observation_count ?? 0, display: String(observations?.observation_count ?? 0) }, { key: "assets", label: "Weighted assets", value: observations?.asset_count ?? 0, display: String(observations?.asset_count ?? 0) }]} /> : undefined}><Notice message={notice} tone="success" />{currentRun ? <Notice message={`JobRun ${currentRun.uid}: ${currentRun.status}${currentRun.error ? ` — ${currentRun.error.message}` : ""}`} tone={currentRun.status.toUpperCase() === "FAILED" ? "danger" : "default"} /> : null}<ApplicationCardGrid minimumCardWidth="28rem"><ApplicationCard header={<div className="card-heading"><div><span className="eyebrow">Latest observation</span><h3>Market-cap weights</h3></div><span>{formatDate(latestIndex)}</span></div>} contentPadding="none">{latestWeights.length ? <div className="table-wrap"><table className="compact-table"><thead><tr><th>Target Asset</th><th>Weight</th></tr></thead><tbody>{latestWeights.map(({ asset, weight }) => <tr key={asset.asset_identifier}><td>{asset.symbol ?? asset.name ?? asset.asset_identifier}</td><td>{formatNumber(Number(weight) * 100, 3)}%</td></tr>)}</tbody></table></div> : <p className="empty-copy empty-copy--padded">Run the signal to publish the first weight observation.</p>}</ApplicationCard><ApplicationCard header={<h3>Recent JobRuns</h3>} contentPadding="none"><RunsTable runs={runs} /></ApplicationCard></ApplicationCardGrid></Shell>;
 }
 
 function RebalanceDetail({ uid, transport, onBack, onChanged }: DetailProps) {
@@ -112,13 +389,13 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
   const state = useDetail<PortfolioConfiguration>(transport, "portfolio", uid);
   const item = state.item;
   const [preflight, setPreflight] = useState<Record<string, unknown> | null>(null);
-  const [runs, setRuns] = useState<JobRun[]>([]);
-  const [currentRun, setCurrentRun] = useState<JobRun | null>(null);
+  const [runs, setRuns] = useState<ConfigurationJobRun[]>([]);
+  const [currentRun, setCurrentRun] = useState<JobRunStatus | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const loadRuns = useCallback(async () => {
     try {
-      setRuns(await state.api.get<JobRun[]>(`${itemPath("portfolio", uid)}/runs?limit=25`));
+      setRuns(await state.api.get<ConfigurationJobRun[]>(`${itemPath("portfolio", uid)}/runs?limit=25`));
     } catch {
       setRuns([]);
     }
@@ -137,17 +414,34 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
     }
   }
 
+  async function toggleScheduled() {
+    if (!item) return;
+    setPending(true);
+    setNotice(null);
+    state.setError(null);
+    try {
+      await state.api.patch<PortfolioConfiguration>(itemPath("portfolio", uid), { scheduled: !item.scheduled });
+      setNotice(item.scheduled ? "Portfolio left out of the scheduled run." : "Portfolio included in the scheduled run.");
+      state.reload();
+      onChanged();
+    } catch (value) {
+      state.setError(errorMessage(value));
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function run() {
     setPending(true);
     setNotice(null);
     state.setError(null);
     try {
       const accepted = await state.api.post<JobRunAccepted>(`${itemPath("portfolio", uid)}/actions/run`, {});
-      let runState = await state.api.get<JobRun>(accepted.status_url);
+      let runState = await state.api.get<JobRunStatus>(accepted.status_url);
       setCurrentRun(runState);
       while (["QUEUED", "PENDING", "RUNNING"].includes(runState.status.toUpperCase())) {
         await new Promise((resolve) => window.setTimeout(resolve, Math.max(500, accepted.poll_after_ms || 1000)));
-        runState = await state.api.get<JobRun>(accepted.status_url);
+        runState = await state.api.get<JobRunStatus>(accepted.status_url);
         setCurrentRun(runState);
       }
       setNotice(`Portfolio JobRun ${runState.status.toLowerCase()}.`);
@@ -170,6 +464,7 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
     onBack={onBack}
     actions={<>
       <button className="button button--secondary" disabled={pending} onClick={() => void preflightRun()}><CheckCircle2 size={15} /> Preflight</button>
+      {item ? <button className="button button--secondary" disabled={pending} onClick={() => void toggleScheduled()}>{item.scheduled ? "Pause" : "Resume"}</button> : null}
       <button className="button button--primary" disabled={pending} onClick={() => void run()}><Play size={15} /> Run now</button>
     </>}
     summary={item ? <Summary
@@ -189,7 +484,10 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
         { key: "rebalance", label: "Rebalance configuration", value: item.rebalance_configuration_uid },
         { key: "quote", label: "Valuation quote asset", value: item.valuation_quote_asset_uid },
         { key: "funding", label: "Funding dataset", value: item.funding_dataset_identifier ?? "Not applicable" },
-        { key: "job", label: "Job UID", value: item.job_uid ?? "Provisioning" },
+        { key: "scheduled", label: "Scheduled run", value: item.scheduled ? "Included" : "Paused" },
+        { key: "schedule", label: "Shared Job schedule", value: jobSchedule(item.job) },
+        { key: "job", label: "Job UID", value: item.job_uid ?? JOB_AWAITING_PUSH },
+        { key: "portfolio", label: "Portfolio UID", value: item.portfolio_uid ?? "Created by the first run" },
       ]}
       stats={[
         { key: "nav", label: "Initial NAV", value: item.initial_nav ?? 0, display: item.initial_nav === null ? "Not applicable" : formatNumber(item.initial_nav, 2) },
@@ -202,8 +500,8 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
     {currentRun ? <Notice message={`JobRun ${currentRun.uid}: ${currentRun.status}${currentRun.error ? ` — ${currentRun.error.message}` : ""}`} tone={currentRun.status.toUpperCase() === "FAILED" ? "danger" : "default"} /> : null}
     <ApplicationCardGrid minimumCardWidth="28rem">
       {preflight ? <ApplicationCard header={<h3>Latest preflight</h3>}><pre className="result-summary">{JSON.stringify(preflight, null, 2)}</pre></ApplicationCard> : <ApplicationCard header={<h3>Portfolio pipeline</h3>}><DataList rows={[
-        { label: "Signal", value: "Universe → market-cap currency weights" },
-        { label: "Exposure", value: futures ? "Currencies → registered Binance USD-M perpetual Futures" : "Direct currency holdings" },
+        { label: "Signal", value: "Source Universe → Derived Universe target weights" },
+        { label: "Exposure", value: futures ? "Derived Universe of registered Binance USD-M perpetual Futures" : "Derived Universe of base currencies" },
         { label: "Valuation", value: futures ? "Future bars plus canonical funding marks" : "Quote-pair daily close with bounded forward fill" },
         { label: "Funding", value: futures ? "Mandatory BinancePerpetualFundingRateTS cash flows" : "Not applicable" },
         { label: "Rebalance", value: item?.rebalance_strategy ?? "calendar_event_signal" },
@@ -214,5 +512,5 @@ function PortfolioDetail({ uid, transport, onBack, onChanged }: DetailProps) {
 }
 
 export function DetailView(props: DetailProps & { kind: DetailKind }) {
-  return props.kind === "asset" ? <AssetDetail {...props} /> : props.kind === "account" ? <AccountDetail {...props} /> : props.kind === "bars" ? <BarsDetail {...props} /> : props.kind === "source" ? <SourceDetail {...props} /> : props.kind === "universe" ? <UniverseDetail {...props} /> : props.kind === "signal" ? <SignalDetail {...props} /> : props.kind === "rebalance" ? <RebalanceDetail {...props} /> : <PortfolioDetail {...props} />;
+  return props.kind === "asset" ? <AssetDetail {...props} /> : props.kind === "account" ? <AccountDetail {...props} /> : props.kind === "bars" ? <BarsDetail {...props} /> : props.kind === "universe" ? <UniverseDetail {...props} /> : props.kind === "derived-universe" ? <DerivedUniverseDetail {...props} /> : props.kind === "signal" ? <SignalDetail {...props} /> : props.kind === "rebalance" ? <RebalanceDetail {...props} /> : <PortfolioDetail {...props} />;
 }

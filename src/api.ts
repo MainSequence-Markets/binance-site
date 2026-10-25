@@ -3,17 +3,17 @@ export const API_ENDPOINTS = {
   configuration: "/v1/project-state/configuration",
   capabilities: "/v1/project-state/capabilities",
   assets: "/v1/assets",
+  currencyAssets: "/v1/assets/currencies",
   assetDiscovery: "/v1/assets/discovery",
   assetRegistrationOperations: "/v1/assets/registration/operations",
   accounts: "/v1/accounts",
   accountDiscovery: "/v1/accounts/discovery",
-  accountSecretReferences: "/v1/accounts/secret-references",
   barConfigurations: "/v1/market-data/bar-configurations",
   barConfigurationDiscovery: "/v1/market-data/bar-configurations/discovery",
-  universeSources: "/v1/universe-sources",
-  universeSourceDiscovery: "/v1/universe-sources/discovery",
   universes: "/v1/universes",
   universeDiscovery: "/v1/universes/discovery",
+  derivedUniverses: "/v1/derived-universes",
+  derivedUniverseDiscovery: "/v1/derived-universes/discovery",
   signalJobs: "/v1/signal-jobs",
   signalJobDiscovery: "/v1/signal-jobs/discovery",
   rebalanceConfigurations: "/v1/portfolio-rebalance-configurations",
@@ -111,13 +111,14 @@ export interface Account {
   account_family: "spot" | "usdm_futures";
   is_paper: boolean;
   account_is_active: boolean;
-  api_key_secret_name: string | null;
-  api_secret_secret_name: string | null;
+  /** sha256(api_key)[:16]; the only credential-derived value the API returns (ADR 0021). */
+  api_key_fingerprint: string | null;
+  has_credentials: boolean;
+  credentials_updated_at: string | null;
+  credentials_updated_by_user_uid: string | null;
   can_trade: boolean | null;
   snapshot_time: string | null;
 }
-
-export interface SecretReference { name: string }
 
 export interface Holding {
   time_index: string;
@@ -147,23 +148,8 @@ export interface BarConfigurationResolution {
   columns: string[];
 }
 
-export interface UniverseSource {
-  uid: string;
-  name: string;
-  source_kind: "market_cap";
-  provider: "coinlore";
-  top_n: number;
-  denomination: "USD";
-  exclude_stablecoins: boolean;
-  excluded_currency_symbols: string[];
-  enabled: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface Universe {
   uid: string;
-  source_uid: string;
   asset_category_uid: string;
   display_name: string;
   name: string;
@@ -180,22 +166,81 @@ export interface Universe {
   updated_at: string;
 }
 
+export interface DerivedUniverse {
+  uid: string;
+  name: string;
+  display_name: string;
+  source_universe_uid: string;
+  target_type: "base_currency" | "usdm_perpetual";
+  valuation_quote_asset_uid: string | null;
+  asset_category_uid: string;
+  asset_count: number;
+  mapping_count: number;
+  asset_category: { uid?: string; unique_identifier?: string; display_name?: string };
+  is_locked: boolean;
+  last_materialized_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DerivedUniverseMapping {
+  uid: string;
+  derived_universe_uid: string;
+  source_asset_identifier: string;
+  target_asset_identifier: string;
+  provider_rank: number;
+  is_active: boolean;
+  binance_symbol: string | null;
+  contract_size: number | null;
+  quantity_step: number | null;
+  contract_unit: string | null;
+  settlement_asset_identifier: string | null;
+  execution_terms_revision: string | null;
+  selected_at: string;
+}
+
 export type ScheduleType = "interval" | "crontab";
-export interface JobSettings {
-  schedule_type: ScheduleType;
+
+/**
+ * A JobRun status as binance-connectors reports it: upper case, with COMPLETE, COMPLETED and
+ * SUCCESS read as SUCCEEDED and ERROR as FAILED. Other platform statuses pass through.
+ */
+export type JobRunStatusValue = "QUEUED" | "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | (string & {});
+
+/**
+ * A signal configuration's state. `provisioning` until the binance-connectors push creates the
+ * kind's workflow-declared Job; then `ready` while the configuration is in the Job's scheduled
+ * run, and `paused` otherwise.
+ */
+export type ConfigurationLifecycleState = "provisioning" | "ready" | "paused";
+
+export function lifecycleLabel(state: ConfigurationLifecycleState): string {
+  return state === "provisioning" ? "Awaiting workflow push" : state === "ready" ? "Ready" : "Paused";
+}
+
+export function lifecycleTone(state: ConfigurationLifecycleState): "success" | "warning" | "neutral" {
+  return state === "ready" ? "success" : state === "provisioning" ? "warning" : "neutral";
+}
+
+/** Shown for a configuration's Job before the binance-connectors push has created it. */
+export const JOB_AWAITING_PUSH = "Created by the binance-connectors push";
+
+/**
+ * The Job that runs every configuration of one kind. binance-connectors declares it in its
+ * workflow file (its ADR 0018), so schedule and compute are read-only here.
+ */
+export interface RuntimeJob {
+  uid: string;
+  schedule_type: ScheduleType | null;
   schedule_every: number | null;
   schedule_period: "seconds" | "minutes" | "hours" | "days" | null;
   schedule_expression: string | null;
   schedule_timezone: string | null;
   schedule_start_time: string | null;
-  cpu_request: string;
-  memory_request: string;
-  max_runtime_seconds: number;
+  cpu_request: string | null;
+  memory_request: string | null;
+  max_runtime_seconds: number | null;
   spot: boolean;
-}
-
-export interface RuntimeJob extends JobSettings {
-  uid: string;
   image_status: string | null;
   automatic_deployment: boolean;
 }
@@ -205,13 +250,15 @@ export interface SignalConfiguration {
   name: string;
   description: string | null;
   universe_uid: string;
+  derived_universe_uid: string | null;
   weighting_method: "market_cap";
   maximum_forward_fill_seconds: number;
+  scheduled: boolean;
   job_uid: string | null;
   signal_uid: string;
   job: RuntimeJob | null;
-  lifecycle_state: string;
-  latest_run_status: string | null;
+  lifecycle_state: ConfigurationLifecycleState;
+  latest_run_status: JobRunStatusValue | null;
   latest_run_at: string | null;
   created_at: string;
   updated_at: string;
@@ -269,16 +316,19 @@ export interface PortfolioConfiguration {
   fail_on_missing_prices: boolean;
   commission_fee: number;
   rebalance_strategy: string;
+  /** The ms-markets Portfolio the portfolio Job maintains; null until its first run creates it. */
+  portfolio_uid: string | null;
+  scheduled: boolean;
   job_uid: string | null;
   job: RuntimeJob | null;
-  latest_run_status: string | null;
+  latest_run_status: JobRunStatusValue | null;
   latest_run_at: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface PortfolioExposureCapability {
-  value: "spot_currency" | "usdm_perpetual";
+export interface DerivedUniverseTargetCapability {
+  value: "base_currency" | "usdm_perpetual";
   label: string;
   availability: "available" | "blocked";
   requires_initial_nav: boolean;
@@ -289,25 +339,27 @@ export interface PortfolioExposureCapability {
 }
 
 export interface PortfolioCapabilities {
-  exposure_types: PortfolioExposureCapability[];
+  portfolio_exposure_is_inferred: true;
+  derived_universe_target_types: DerivedUniverseTargetCapability[];
   user_supplied_time_index_meta_table_uids: false;
 }
 
+/** The answer to `POST …/actions/run` (HTTP 202); `status_url` reads the run's status. */
 export interface JobRunAccepted {
   configuration_uid: string;
   job_uid: string;
   job_run_uid: string;
-  status: string;
+  status: JobRunStatusValue;
   status_url: string;
   poll_after_ms: number;
 }
 
-export interface JobRun {
+interface JobRunFields {
   uid: string;
   job_uid: string;
   job_name: string;
   configuration_uid: string | null;
-  status: string;
+  status: JobRunStatusValue;
   execution_start: string | null;
   execution_end: string | null;
   commit_hash: string | null;
@@ -315,7 +367,16 @@ export interface JobRun {
   runtime_image_digest: string | null;
   command_args: string[];
   logs_url: string | null;
-  error: { code: string; message: string; retryable: boolean } | null;
+}
+
+/** One run in a configuration's `GET …/{uid}/runs` list. */
+export interface ConfigurationJobRun extends JobRunFields {
+  failure_message: string | null;
+}
+
+/** `GET /v1/operations/job-runs/{uid}`: the `status_url` of an accepted run. */
+export interface JobRunStatus extends JobRunFields {
+  error: { code: "job_run_failed"; message: string; retryable: boolean } | null;
 }
 
 export class ApiResponseError extends Error {
