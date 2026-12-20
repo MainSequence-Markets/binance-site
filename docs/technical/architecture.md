@@ -14,7 +14,7 @@ E2E builds call the mocked API origin directly; no other build calls the API dir
 Required production variables:
 
 - `VITE_FASTAPI_RESOURCE_RELEASE_UID`: exact Binance FastAPI ResourceRelease UID. The static-site
-  workflow (`api_version: "2.3.0"`, `kind: static_site`) names the API instead of pinning its UID,
+  workflow (`api_version: "3.0.0"`, `kind: static_site`) names the API instead of pinning its UID,
   `{resource_release: {repository: binance-connectors, key: binance-connectors-api}}`, and the
   platform resolves it in the site's Environment at every build, rebuilding the site when the API
   is re-created;
