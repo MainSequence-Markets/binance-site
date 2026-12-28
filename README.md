@@ -23,3 +23,8 @@ npm run test:e2e
 ```
 
 Node.js 24 is required by the Command Center SDK documentation toolchain.
+
+## License
+
+Binance Connectors Monitor is licensed under the PolyForm Shield License 1.0.0. See
+[LICENSE](LICENSE) for the complete terms.
