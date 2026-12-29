@@ -4,7 +4,7 @@ This map and the Docusaurus sidebar are generated from `documentation/navigation
 
 - [Application surfaces](surfaces/index.md)
   - [Registry operations](surfaces/registry.md)
-  - [Market-cap Universes](surfaces/market-cap-universes.md)
+  - [Price feeds](surfaces/price-feeds.md)
   - [Signals and portfolios](surfaces/signals-and-portfolios.md)
 - [Technical documentation](technical/index.md)
   - [Architecture and contracts](technical/architecture.md)

@@ -20,10 +20,10 @@ const sidebars = {
         },
         {
           "type": "category",
-          "label": "Market-cap Universes",
+          "label": "Price feeds",
           "link": {
             "type": "doc",
-            "id": "surfaces/market-cap-universes"
+            "id": "surfaces/price-feeds"
           },
           "items": []
         },

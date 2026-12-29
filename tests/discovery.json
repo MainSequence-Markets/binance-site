@@ -1,0 +1,651 @@
+{
+  "/v1/assets/discovery": {
+    "contract": "command-center.resource_discovery@v1",
+    "resource": {
+      "id": "binance-assets",
+      "label": "Registered Binance assets",
+      "item_label": "asset",
+      "identity": {
+        "fields": [
+          "uid"
+        ]
+      }
+    },
+    "list": {
+      "controls": {
+        "search": {
+          "placeholder": "Search registered binance assets",
+          "fields": [
+            "ticker",
+            "name",
+            "binance_asset_id",
+            "unique_identifier"
+          ]
+        },
+        "filters": [],
+        "ordering": [
+          "ticker",
+          "binance_asset_id"
+        ]
+      },
+      "columns": [
+        {
+          "id": "uid",
+          "header": "UID",
+          "value_path": "uid",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false
+        },
+        {
+          "id": "ticker",
+          "header": "Ticker",
+          "value_path": "ticker",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false,
+          "sortable_key": "ticker"
+        },
+        {
+          "id": "name",
+          "header": "Name",
+          "value_path": "name",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "binance-asset-id",
+          "header": "Binance Asset ID",
+          "value_path": "binance_asset_id",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true,
+          "sortable_key": "binance_asset_id"
+        },
+        {
+          "id": "exchange",
+          "header": "Exchange",
+          "value_path": "exchange",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "figi",
+          "header": "FIGI (optional)",
+          "value_path": "figi",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "tradable",
+          "header": "Trading",
+          "value_path": "tradable",
+          "data_type": "boolean",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "asset-type",
+          "header": "Asset Type",
+          "value_path": "asset_type",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        }
+      ]
+    },
+    "bulk_actions": []
+  },
+  "/v1/accounts/discovery": {
+    "contract": "command-center.resource_discovery@v1",
+    "resource": {
+      "id": "binance-accounts",
+      "label": "Binance Accounts",
+      "item_label": "account",
+      "identity": {
+        "fields": [
+          "uid"
+        ]
+      }
+    },
+    "list": {
+      "controls": {
+        "search": {
+          "placeholder": "Search binance accounts",
+          "fields": [
+            "account_name",
+            "unique_identifier"
+          ]
+        },
+        "filters": [
+          {
+            "key": "account_is_active",
+            "label": "Account Is Active",
+            "type": "boolean"
+          },
+          {
+            "key": "is_paper",
+            "label": "Is Paper",
+            "type": "boolean"
+          },
+          {
+            "key": "owner_gateway_uid",
+            "label": "Owner Gateway Uid",
+            "type": "text"
+          },
+          {
+            "key": "owner_user_uid",
+            "label": "Owner User Uid",
+            "type": "text"
+          }
+        ],
+        "ordering": [
+          "account_name",
+          "unique_identifier"
+        ]
+      },
+      "columns": [
+        {
+          "id": "account-name",
+          "header": "Account",
+          "value_path": "account_name",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false,
+          "sortable_key": "account_name"
+        },
+        {
+          "id": "unique-identifier",
+          "header": "Identifier",
+          "value_path": "unique_identifier",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "is-paper",
+          "header": "Paper",
+          "value_path": "is_paper",
+          "data_type": "boolean",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "account-is-active",
+          "header": "Active",
+          "value_path": "account_is_active",
+          "data_type": "boolean",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "credentials-stored",
+          "header": "Keys",
+          "value_path": "credentials_stored",
+          "data_type": "boolean",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "snapshot-time",
+          "header": "Last Refresh",
+          "value_path": "snapshot_time",
+          "data_type": "datetime",
+          "default_visible": true,
+          "hideable": true
+        }
+      ]
+    },
+    "bulk_actions": [
+      {
+        "id": "capture-holdings",
+        "label": "Capture holdings",
+        "endpoint": "/v1/accounts/actions/capture-holdings",
+        "method": "POST",
+        "selection_modes": [
+          "explicit"
+        ],
+        "options": [],
+        "preflight_endpoint": "/v1/accounts/actions/capture-holdings/preflight"
+      },
+      {
+        "id": "remove-keys",
+        "label": "Remove keys",
+        "endpoint": "/v1/accounts/actions/remove-keys",
+        "method": "POST",
+        "selection_modes": [
+          "explicit"
+        ],
+        "options": [],
+        "tone": "danger",
+        "preflight_endpoint": "/v1/accounts/actions/remove-keys/preflight"
+      }
+    ]
+  },
+  "/v1/market-data/bar-configurations/discovery": {
+    "contract": "command-center.resource_discovery@v1",
+    "resource": {
+      "id": "binance-bar-configurations",
+      "label": "Binance Bar Configurations",
+      "item_label": "configuration",
+      "identity": {
+        "fields": [
+          "uid"
+        ]
+      }
+    },
+    "list": {
+      "controls": {
+        "search": {
+          "placeholder": "Search binance bar configurations",
+          "fields": [
+            "name",
+            "description"
+          ]
+        },
+        "filters": [
+          {
+            "key": "enabled",
+            "label": "Enabled",
+            "type": "boolean"
+          },
+          {
+            "key": "scheduled",
+            "label": "Scheduled",
+            "type": "boolean"
+          },
+          {
+            "key": "asset_source",
+            "label": "Asset Source",
+            "type": "select",
+            "options": [
+              {
+                "value": "account_holdings",
+                "label": "Latest account holdings"
+              },
+              {
+                "value": "assets",
+                "label": "Explicit assets"
+              },
+              {
+                "value": "portfolios",
+                "label": "Assets of its portfolios"
+              }
+            ]
+          },
+          {
+            "key": "portfolio_owned",
+            "label": "Portfolio Owned",
+            "type": "boolean"
+          }
+        ],
+        "ordering": [
+          "name",
+          "updated_at",
+          "frequency_id"
+        ]
+      },
+      "columns": [
+        {
+          "id": "name",
+          "header": "Configuration",
+          "value_path": "name",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false,
+          "sortable_key": "name"
+        },
+        {
+          "id": "account-uid",
+          "header": "Account",
+          "value_path": "account_uid",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "portfolio-configuration-uid",
+          "header": "Portfolio",
+          "value_path": "portfolio_configuration_uid",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "asset-source",
+          "header": "Asset Source",
+          "value_path": "asset_source",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true,
+          "filter_key": "asset_source"
+        },
+        {
+          "id": "frequency-id",
+          "header": "Frequency",
+          "value_path": "frequency_id",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true,
+          "sortable_key": "frequency_id"
+        },
+        {
+          "id": "feed",
+          "header": "Feed",
+          "value_path": "feed",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "adjustment",
+          "header": "Adjustment",
+          "value_path": "adjustment",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "enabled",
+          "header": "Enabled",
+          "value_path": "enabled",
+          "data_type": "boolean",
+          "default_visible": true,
+          "hideable": true,
+          "filter_key": "enabled"
+        },
+        {
+          "id": "scheduled",
+          "header": "Daily Update",
+          "value_path": "scheduled",
+          "data_type": "boolean",
+          "default_visible": true,
+          "hideable": true,
+          "filter_key": "scheduled"
+        },
+        {
+          "id": "updated-at",
+          "header": "Updated",
+          "value_path": "updated_at",
+          "data_type": "datetime",
+          "default_visible": true,
+          "hideable": true,
+          "sortable_key": "updated_at"
+        }
+      ]
+    },
+    "bulk_actions": []
+  },
+  "/v1/signal-definitions/discovery": {
+    "contract": "command-center.resource_discovery@v1",
+    "resource": {
+      "id": "binance-signal-definitions",
+      "label": "Signals",
+      "item_label": "signal definition",
+      "identity": {
+        "fields": [
+          "uid"
+        ]
+      }
+    },
+    "list": {
+      "controls": {
+        "search": {
+          "placeholder": "Search signals",
+          "fields": [
+            "name",
+            "key"
+          ]
+        },
+        "filters": [
+          {
+            "key": "account_uid",
+            "label": "Account Uid",
+            "type": "text"
+          }
+        ],
+        "ordering": [
+          "name"
+        ]
+      },
+      "columns": [
+        {
+          "id": "name",
+          "header": "Signal",
+          "value_path": "name",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false,
+          "sortable_key": "name"
+        },
+        {
+          "id": "key",
+          "header": "Key",
+          "value_path": "key",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "account-uid",
+          "header": "Account",
+          "value_path": "account_uid",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true,
+          "filter_key": "account_uid"
+        },
+        {
+          "id": "portfolio-count",
+          "header": "Portfolios",
+          "value_path": "portfolio_count",
+          "data_type": "number",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "updated-at",
+          "header": "Updated",
+          "value_path": "updated_at",
+          "data_type": "datetime",
+          "default_visible": true,
+          "hideable": true
+        }
+      ]
+    },
+    "bulk_actions": []
+  },
+  "/v1/portfolio-configurations/discovery": {
+    "contract": "command-center.resource_discovery@v1",
+    "resource": {
+      "id": "binance-portfolio-configurations",
+      "label": "Portfolios",
+      "item_label": "portfolio configuration",
+      "identity": {
+        "fields": [
+          "uid"
+        ]
+      }
+    },
+    "list": {
+      "controls": {
+        "search": {
+          "placeholder": "Search portfolios",
+          "fields": [
+            "name",
+            "description"
+          ]
+        },
+        "filters": [
+          {
+            "key": "account_uid",
+            "label": "Account Uid",
+            "type": "text"
+          },
+          {
+            "key": "signal_definition_uid",
+            "label": "Signal Definition Uid",
+            "type": "text"
+          }
+        ],
+        "ordering": [
+          "name",
+          "updated_at"
+        ]
+      },
+      "columns": [
+        {
+          "id": "name",
+          "header": "Portfolio",
+          "value_path": "name",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false,
+          "sortable_key": "name"
+        },
+        {
+          "id": "account-uid",
+          "header": "Account",
+          "value_path": "account_uid",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true,
+          "filter_key": "account_uid"
+        },
+        {
+          "id": "signal-definition-uid",
+          "header": "Signal",
+          "value_path": "signal_definition_uid",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true,
+          "filter_key": "signal_definition_uid"
+        },
+        {
+          "id": "rebalance-strategy",
+          "header": "Rebalance",
+          "value_path": "rebalance_strategy",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "job-image-status",
+          "header": "Image",
+          "value_path": "job.image_status",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "latest-run-status",
+          "header": "Last Run",
+          "value_path": "latest_run_status",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "latest-run-at",
+          "header": "Last Run At",
+          "value_path": "latest_run_at",
+          "data_type": "datetime",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "updated-at",
+          "header": "Updated",
+          "value_path": "updated_at",
+          "data_type": "datetime",
+          "default_visible": true,
+          "hideable": true
+        }
+      ]
+    },
+    "bulk_actions": []
+  },
+  "/v1/portfolio-rebalance-configurations/discovery": {
+    "contract": "command-center.resource_discovery@v1",
+    "resource": {
+      "id": "portfolio-rebalance-configurations",
+      "label": "Rebalance Configurations",
+      "item_label": "rebalance configuration",
+      "identity": {
+        "fields": [
+          "uid"
+        ]
+      }
+    },
+    "list": {
+      "controls": {
+        "search": {
+          "placeholder": "Search rebalance configurations",
+          "fields": [
+            "name",
+            "description"
+          ]
+        },
+        "filters": [],
+        "ordering": [
+          "name",
+          "updated_at"
+        ]
+      },
+      "columns": [
+        {
+          "id": "name",
+          "header": "Configuration",
+          "value_path": "name",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": false
+        },
+        {
+          "id": "strategy",
+          "header": "Strategy",
+          "value_path": "strategy",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "calendar-identifier",
+          "header": "Calendar",
+          "value_path": "calendar_identifier",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "rebalance-event",
+          "header": "Market Event",
+          "value_path": "rebalance_event",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "rebalance-cadence",
+          "header": "Cadence",
+          "value_path": "rebalance_cadence",
+          "data_type": "text",
+          "default_visible": true,
+          "hideable": true
+        },
+        {
+          "id": "updated-at",
+          "header": "Updated",
+          "value_path": "updated_at",
+          "data_type": "datetime",
+          "default_visible": true,
+          "hideable": true
+        }
+      ]
+    },
+    "bulk_actions": []
+  }
+}

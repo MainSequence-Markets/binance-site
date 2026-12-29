@@ -1,28 +1,14 @@
 # Binance Connectors Monitor
 
-Command Center operating surface for the Binance Connectors CodeRepository. It manages registered
-Binance assets and accounts, market-cap Universe sources, materialized Universes, scheduled
-market-cap signals, crypto-calendar rebalance rules, and quote-market portfolios.
+Command Center site for registered instruments, accounts, holdings, daily bars,
+application signals, rebalance rules and analytical portfolios. The authenticated API is
+the selected `binance` (Spot) or `binance-usdm` (USD-M Futures) resource in `binance-connectors`. Its project configuration identifies
+the requester, Environment, active price profile and Agent.
 
-## Documentation
-
-- [Operator guide](docs/surfaces/index.md)
-- [Architecture](docs/technical/architecture.md)
-- [Local development](docs/technical/local-development.md)
-
-The production artifact serves the Vite application at `/` and Docusaurus documentation at
-`/docs/`.
-
-## Commands
-
-```bash
-npm install
-npm run check
-npm run build
-npm run test:e2e
-```
-
-Node.js 24 is required by the Command Center SDK documentation toolchain.
+See [operator guide](docs/surfaces/index.md) and [local setup](docs/technical/local-development.md).
+Use Node 24, `npm ci`, `npm run check`, `npm run test:e2e` and `npm run build`.
+Browser tests use synthetic balances and collection responses. Discovery fixtures in
+`tests/discovery.json` come from the backend's six collection routers.
 
 ## License
 

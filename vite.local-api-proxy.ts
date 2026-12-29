@@ -31,14 +31,15 @@ export type TokenSource = () => Promise<string>;
 export interface LocalApiProxyOptions {
   /** Origin of the local Binance Connectors API, for example `http://127.0.0.1:8321`. */
   target: string;
+  prefix?: string;
   /** The developer's current access token. Defaults to the `mainsequence` CLI. */
   readToken?: TokenSource;
 }
 
-export function localApiProxy({ target, readToken = cliTokenSource() }: LocalApiProxyOptions): Plugin {
+export function localApiProxy({ target, prefix = LOCAL_API_PROXY_PATH, readToken = cliTokenSource() }: LocalApiProxyOptions): Plugin {
   const apiOrigin = readApiOrigin(target);
   return {
-    name: "binance-connectors:local-api-proxy",
+    name: `binance-connectors:local-api-proxy:${prefix}`,
     apply: "serve",
     configureServer(server) {
       const logger = server.config.logger;
@@ -46,11 +47,11 @@ export function localApiProxy({ target, readToken = cliTokenSource() }: LocalApi
       // Added directly, so it runs before Vite serves files or falls back to the page.
       server.middlewares.use((request, response, next) => {
         const url = request.url ?? "";
-        if (!url.startsWith(`${LOCAL_API_PROXY_PATH}/`)) {
+        if (!url.startsWith(`${prefix}/`)) {
           next();
           return;
         }
-        void forward(request, response, url.slice(LOCAL_API_PROXY_PATH.length), {
+        void forward(request, response, url.slice(prefix.length), {
           apiOrigin,
           readToken,
           warnOnce,

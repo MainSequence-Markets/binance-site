@@ -1,193 +1,292 @@
 import {
   ApplicationStatusScreen,
-  type ApplicationStatusScreenState,
+  ProgressStageList,
   type ProgressStageDefinition,
 } from "@dev-mainsequence/command-center-sdk/feedback";
+import { ApplicationCard, ApplicationPage, ApplicationPageHeader, ApplicationPageStack } from "@dev-mainsequence/command-center-sdk/layout";
 import {
   ApplicationNavigationPanel,
   type NavigationApplicationDefinition,
   type NavigationIntent,
 } from "@dev-mainsequence/command-center-sdk/navigation";
 import {
-  ApplicationPage,
-  ApplicationPageStack,
-} from "@dev-mainsequence/command-center-sdk/layout";
-import {
-  BookOpen,
-  Boxes,
-  CalendarClock,
-  CircleDollarSign,
-  Database,
-  GitBranch,
-  Landmark,
-  Menu,
-  PackageSearch,
-  RadioTower,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+  ResourcePicker,
+  type ResourcePickerOption,
+} from "@dev-mainsequence/command-center-sdk/views";
+import { BookOpen, BriefcaseBusiness, ChartCandlestick, Landmark, PackageSearch, Repeat2, Signal } from "lucide-react";
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   API_ENDPOINTS,
-  ApiResponseError,
+  assetRegistrationOperationPath,
+  createApiClient,
+  loadProjectConfiguration,
+  normalizeSymbols,
   type Account,
   type ApiTransport,
-  type Asset,
-  type BarConfiguration,
-  type DerivedUniverse,
-  type PortfolioConfiguration,
-  type ProjectConfiguration,
-  type RebalanceConfiguration,
-  type SignalConfiguration,
-  type Universe,
+  type Market,
+  type AssetRegistrationExecuteResponse,
+  type AssetRegistrationOperationResponse,
+  type AssetRegistrationPlanResponse,
+  type AssetRegistrationRequest,
+  type ProjectConfigurationResponse,
+  type ResourceCollection,
 } from "./api";
-import { DetailView, type DetailKind } from "./details";
-import { CreateDialog, type CreateKind } from "./forms";
-import {
-  AccountsList,
-  AssetsList,
-  BarsList,
-  DerivedUniversesList,
-  PortfoliosList,
-  RebalancesList,
-  SignalsList,
-  UniversesList,
-} from "./resources";
-import { createApplicationTransport, type TransportSnapshot } from "./transport";
+import { useBinanceApiTransport, type ApplicationTransportStatus } from "./transport";
+import { AccountsPage } from "./accounts";
+import { BinanceAgentAssistant, DockedBinanceAgentRail, useSiteAgent } from "./assistant";
+import { AssetResourceList } from "./assetResource";
+import { BarsConfigurationsPage } from "./barConfigurations";
+import { PortfoliosPage } from "./portfolios";
+import { RequestErrorDialog, RequestProgressDialog } from "./requestFeedback";
+import { SignalsPage } from "./signals";
 
-type RouteId = "assets" | "accounts" | "bars" | "universes" | "derived-universes" | "signals" | "rebalances" | "portfolios";
+type RouteId = "assets" | "accounts" | "bars" | "signals" | "rebalances" | "portfolios";
+const ASSET_OPERATION_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+type ActionState<T> =
+  | { state: "idle" }
+  | { state: "loading"; label: string }
+  | { state: "error"; message: string }
+  | { state: "success"; label: string; result: T };
 
-const ROUTES: Record<RouteId, string> = {
+const ROUTE_PATHS: Record<RouteId, string> = {
   assets: "/assets",
   accounts: "/accounts",
-  bars: "/bar-configurations",
-  universes: "/universes",
-  "derived-universes": "/derived-universes",
+  bars: "/bars",
   signals: "/signals",
   rebalances: "/rebalance-configurations",
   portfolios: "/portfolios",
 };
 
-function BinanceIcon({ className }: { className?: string }) {
-  return <img alt="" aria-hidden="true" className={className} src="/binance-navigation-logo.svg" />;
+function BinanceNavigationIcon({ className }: { className?: string }) {
+  return <span className={`binance-navigation-logo ${className ?? ""}`.trim()} />;
 }
 
 const NAVIGATION: NavigationApplicationDefinition = {
   id: "binance-connectors",
   label: "Binance Connectors",
-  description: "Crypto market-cap universes and portfolios",
-  icon: BinanceIcon,
-  href: ROUTES.assets,
+  description: "Binance assets, accounts, market data, and portfolios",
+  icon: BinanceNavigationIcon,
+  href: "/assets",
   defaultDestinationId: "assets",
   subApplications: [
     {
-      id: "registry",
-      label: "Registry",
+      id: "operations",
+      label: "Workflows",
       destinations: [
-        { id: "assets", label: "Assets", href: ROUTES.assets, icon: PackageSearch, description: "Register Binance instruments" },
-        { id: "accounts", label: "Accounts", href: ROUTES.accounts, icon: Landmark, description: "Manage credential-safe accounts" },
-        { id: "bars", label: "Bars", href: ROUTES.bars, icon: Database, description: "Configure reusable Binance price data" },
+        { id: "assets", label: "Assets", href: "/assets", icon: PackageSearch, description: "Plan and run strict registration" },
+        {
+          id: "accounts",
+          label: "Accounts",
+          href: "/accounts",
+          icon: Landmark,
+          description: "Register accounts, remove their keys, or delete them with all they own",
+        },
+        {
+          id: "bars",
+          label: "Bars",
+          href: "/bars",
+          icon: ChartCandlestick,
+          description: "Manage accounts' bars feeds and portfolios' own bars",
+        },
       ],
     },
     {
-      id: "universe-workflow",
-      label: "Universes and signals",
-      destinations: [
-        { id: "universes", label: "Universes", href: ROUTES.universes, icon: Boxes, description: "Manage currency memberships" },
-        { id: "derived-universes", label: "Derived Universes", href: ROUTES["derived-universes"], icon: GitBranch, description: "Bridge currencies to held Assets" },
-        { id: "signals", label: "Market-cap Signals", href: ROUTES.signals, icon: RadioTower, description: "Publish normalized weights" },
-      ],
-    },
-    {
-      id: "portfolio-workflow",
+      id: "portfolios",
       label: "Portfolios",
       destinations: [
-        { id: "rebalances", label: "Rebalance Rules", href: ROUTES.rebalances, icon: CalendarClock, description: "Define crypto calendar events" },
-        { id: "portfolios", label: "Portfolios", href: ROUTES.portfolios, icon: CircleDollarSign, description: "Build quote-market portfolios" },
+        {
+          id: "signals",
+          label: "Signals",
+          href: "/signals",
+          icon: Signal,
+          description: "Inspect each account's signals and the weights its applications publish",
+        },
+        {
+          id: "rebalances",
+          label: "Rebalance Configurations",
+          href: "/rebalance-configurations",
+          icon: Repeat2,
+          description: "Define reusable portfolio rebalance policies",
+        },
+        {
+          id: "portfolios",
+          label: "Portfolios",
+          href: "/portfolios",
+          icon: BriefcaseBusiness,
+          description: "Inspect and run each account's portfolios",
+        },
       ],
     },
     {
       id: "reference",
       label: "Reference",
-      destinations: [{ id: "documentation", label: "Documentation", href: "/docs/", icon: BookOpen, description: "Architecture and operator guide" }],
+      destinations: [
+        {
+          id: "documentation",
+          label: "Documentation",
+          href: "/docs/",
+          icon: BookOpen,
+          description: "Project workflows and technical reference",
+        },
+      ],
     },
   ],
 };
 
-const COMPACT_NAVIGATION_QUERY = "(max-width: 767px)";
-
-function isCompactNavigationViewport(): boolean {
-  return window.matchMedia(COMPACT_NAVIGATION_QUERY).matches;
-}
-
 function routeFromPath(pathname: string): RouteId {
-  if (pathname.startsWith(ROUTES.accounts)) return "accounts";
-  if (pathname.startsWith(ROUTES.bars)) return "bars";
-  if (pathname.startsWith("/universe-sources")) return "universes";
-  if (pathname.startsWith(ROUTES["derived-universes"])) return "derived-universes";
-  if (pathname.startsWith(ROUTES.universes)) return "universes";
-  if (pathname.startsWith(ROUTES.signals)) return "signals";
-  if (pathname.startsWith(ROUTES.rebalances)) return "rebalances";
-  if (pathname.startsWith(ROUTES.portfolios)) return "portfolios";
+  if (pathname.startsWith("/accounts")) return "accounts";
+  if (pathname.startsWith("/bars")) return "bars";
+  if (pathname.startsWith("/signals")) return "signals";
+  if (pathname.startsWith("/rebalance-configurations")) return "rebalances";
+  if (pathname.startsWith("/portfolios")) return "portfolios";
   return "assets";
 }
 
-function createKindForRoute(route: RouteId): CreateKind {
-  return route === "assets" ? "asset" : route === "accounts" ? "account" : route === "bars" ? "bars" : route === "universes" ? "universe" : route === "derived-universes" ? "derived-universe" : route === "signals" ? "signal" : route === "rebalances" ? "rebalance" : "portfolio";
+function formatError(error: unknown): string {
+  if (error instanceof DOMException && error.name === "AbortError") return "Request cancelled.";
+  return error instanceof Error ? error.message : "The request failed unexpectedly.";
 }
 
-function detailKindForRoute(route: RouteId): DetailKind {
-  return createKindForRoute(route);
+function transportMessage(status: ApplicationTransportStatus): string {
+  const messages: Partial<Record<ApplicationTransportStatus, string>> = {
+    starting: "Starting the application transport…",
+    authorizing: "Requesting delegated API access…",
+    "runtime-starting": "The API runtime is starting…",
+    expired: "Delegated API access expired; requesting a fresh credential…",
+    "authentication-failed": "Command Center could not authorize this API release.",
+    forbidden: "This user cannot access the configured API release.",
+    "missing-route": "The configured API release does not expose this route.",
+    transient: "The API is temporarily unavailable.",
+    cancelled: "The API request was cancelled.",
+    unavailable: "The API release is unavailable.",
+    unsupported: "This application requires the Command Center iframe bridge.",
+    invalid: "The application transport configuration is invalid.",
+  };
+  return messages[status] ?? "API transport ready.";
 }
 
-function transportMessage(snapshot: TransportSnapshot): string {
-  if (snapshot.error) return snapshot.error;
-  const status = snapshot.fastApiState?.status;
-  if (status === "authorizing") return "Requesting delegated access to the Binance API…";
-  if (status === "runtime-starting") return "The Binance API runtime is starting…";
-  if (status === "forbidden") return "This user cannot access the configured Binance API release.";
-  return "Waiting for Command Center to initialize the embedded application…";
+function StatusPill({ tone, children }: { tone: "success" | "warning" | "neutral"; children: ReactNode }) {
+  return <span className={`status-pill status-pill--${tone}`}>{children}</span>;
 }
 
-type ReadinessPhase = "idle" | "checking" | "retrying" | "ready" | "error";
-
-interface ApplicationReadiness {
-  phase: ReadinessPhase;
-  attempt: number;
-  message: string | null;
+function SummaryList({ value }: { value: Record<string, unknown> }) {
+  const entries = Object.entries(value);
+  if (entries.length === 0) return <p className="muted">No summary fields were returned.</p>;
+  return (
+    <dl className="summary-list">
+      {entries.map(([key, item]) => (
+        <div key={key}>
+          <dt>{key.replaceAll("_", " ")}</dt>
+          <dd>{typeof item === "string" ? item : JSON.stringify(item)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
-const STARTUP_RETRY_DELAY_MS = import.meta.env.MODE === "e2e" ? 100 : 30_000;
-const INITIAL_READINESS: ApplicationReadiness = { phase: "idle", attempt: 0, message: null };
-
-function durationLabel(durationMs: number): string {
-  if (durationMs % 60_000 === 0) {
-    const minutes = durationMs / 60_000;
-    return minutes === 1 ? "1 minute" : String(minutes) + " minutes";
-  }
-  const seconds = Math.ceil(durationMs / 1_000);
-  return seconds === 1 ? "1 second" : String(seconds) + " seconds";
+function SymbolList({ label, values }: { label: string; values: string[] }) {
+  if (values.length === 0) return null;
+  return (
+    <div className="result-group">
+      <h4>{label}</h4>
+      <div className="tag-list">
+        {values.map((value) => (
+          <span className="tag" key={value}>{value}</span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
-function isRetryableStartupError(error: unknown): boolean {
-  if (!(error instanceof ApiResponseError)) return true;
-  return error.status === 408 || error.status === 425 || error.status === 429 || error.status >= 500;
+function WarningList({ warnings }: { warnings: Record<string, string> }) {
+  const entries = Object.entries(warnings);
+  if (entries.length === 0) return null;
+  return (
+    <div className="result-group">
+      <h4>Instrument warnings</h4>
+      <dl className="summary-list">
+        {entries.map(([symbol, reason]) => (
+          <div key={symbol}>
+            <dt>{symbol}</dt>
+            <dd>{reason}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
-function terminalStartupMessage(error: unknown): string {
-  if (error instanceof ApiResponseError) {
-    if (error.status === 401) return "The Binance API session could not be authenticated.";
-    if (error.status === 403) return "You do not have access to the configured Binance API release.";
-    if (error.status === 404) return "The configured Binance API release is unavailable.";
-    return "The Binance API rejected its startup check with status " + String(error.status) + ".";
-  }
-  return "The Binance API could not be reached.";
+function operationStageStatus(
+  status: AssetRegistrationOperationResponse["steps"][number]["status"],
+): ProgressStageDefinition["status"] {
+  if (status === "running") return "active";
+  if (status === "succeeded") return "complete";
+  if (status === "failed") return "error";
+  return "pending";
 }
 
-function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+function operationStepStatusLabel(
+  status: AssetRegistrationOperationResponse["steps"][number]["status"],
+): string {
+  const labels = {
+    pending: "Waiting",
+    running: "Running",
+    succeeded: "Complete",
+    failed: "Failed",
+    skipped: "Skipped",
+  } as const;
+  return labels[status];
+}
+
+function RegistrationProgress({ operation }: { operation: AssetRegistrationOperationResponse }) {
+  const stages: ProgressStageDefinition[] = operation.steps.map((step) => ({
+    id: step.key,
+    label: step.label,
+    description: step.message ?? undefined,
+    status: operationStageStatus(step.status),
+    statusLabel: operationStepStatusLabel(step.status),
+  }));
+  const complete = operation.steps.filter((step) => step.status === "succeeded").length;
+  const summary = operation.status === "succeeded"
+    ? `Registration ${operation.action} completed. All ${operation.steps.length} steps finished.`
+    : operation.status === "failed"
+      ? `Registration ${operation.action} failed at ${operation.current_step ?? "an unknown step"}.`
+      : `Registration ${operation.action} is ${operation.status}. ${complete} of ${operation.steps.length} steps complete.`;
+
+  return (
+    <ApplicationCard
+      header={(
+        <div className="card-title-row">
+          <div>
+            <p className="eyebrow">Operation {operation.operation_uid}</p>
+            <h2>Registration progress</h2>
+          </div>
+          <StatusPill tone={operation.status === "succeeded" ? "success" : operation.status === "failed" ? "warning" : "neutral"}>
+            {operation.status}
+          </StatusPill>
+        </div>
+      )}
+    >
+      <p className="operation-summary" role="status" aria-live="polite">{summary}</p>
+      <ProgressStageList
+        ariaLabel="Asset registration progress"
+        detailVisibility="always"
+        stages={stages}
+      />
+    </ApplicationCard>
+  );
+}
+
+function waitForPoll(delayMs: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Request cancelled.", "AbortError"));
+      return;
+    }
     const onAbort = () => {
       window.clearTimeout(timer);
-      reject(new DOMException("Startup check cancelled.", "AbortError"));
+      reject(new DOMException("Request cancelled.", "AbortError"));
     };
     const timer = window.setTimeout(() => {
       signal.removeEventListener("abort", onAbort);
@@ -197,271 +296,390 @@ function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function requiresReadinessRestart(status: string | undefined): boolean {
-  return status === "runtime-starting"
-    || status === "expired"
-    || status === "authentication-failed"
-    || status === "forbidden"
-    || status === "missing-route"
-    || status === "transient"
-    || status === "cancelled"
-    || status === "unavailable"
-    || status === "unsupported"
-    || status === "invalid";
-}
-
-function useApplicationReadiness(
-  transport: ApiTransport | null,
-  transportPhase: TransportSnapshot["phase"],
-  fastApiStatus: string | undefined,
-) {
-  const [readiness, setReadiness] = useState<ApplicationReadiness>(INITIAL_READINESS);
-  const [retryToken, setRetryToken] = useState(0);
-
-  useEffect(() => {
-    if (!transport || transportPhase !== "ready") {
-      setReadiness(INITIAL_READINESS);
-      return;
-    }
-
-    const controller = new AbortController();
-
-    const checkReadiness = async () => {
-      let attempt = 0;
-      let retryMessage: string | null = null;
-
-      while (!controller.signal.aborted) {
-        attempt += 1;
-        setReadiness({
-          phase: attempt === 1 ? "checking" : "retrying",
-          attempt,
-          message: retryMessage,
-        });
-
-        try {
-          await transport.request<ProjectConfiguration>(API_ENDPOINTS.configuration, {
-            method: "GET",
-            signal: controller.signal,
-          });
-          if (!controller.signal.aborted) {
-            setReadiness({ phase: "ready", attempt, message: null });
-          }
-          return;
-        } catch (error) {
-          if (controller.signal.aborted) return;
-
-          if (!isRetryableStartupError(error)) {
-            setReadiness({
-              phase: "error",
-              attempt,
-              message: terminalStartupMessage(error),
-            });
-            return;
-          }
-
-          retryMessage = "The Binance API or its data models are not ready yet.";
-          setReadiness({ phase: "retrying", attempt, message: retryMessage });
-
-          try {
-            await waitForRetry(STARTUP_RETRY_DELAY_MS, controller.signal);
-          } catch {
-            return;
-          }
-        }
-      }
-    };
-
-    void checkReadiness();
-    return () => controller.abort();
-  }, [retryToken, transport, transportPhase]);
-
-  useEffect(() => {
-    if (readiness.phase === "ready" && requiresReadinessRestart(fastApiStatus)) {
-      setReadiness({ phase: "checking", attempt: 0, message: null });
-      setRetryToken((value) => value + 1);
-    }
-  }, [fastApiStatus, readiness.phase]);
-
-  const retry = useCallback(() => {
-    setReadiness({ phase: "checking", attempt: 0, message: null });
-    setRetryToken((value) => value + 1);
-  }, []);
-
-  return { ...readiness, retry };
-}
-
-function startupStages(
-  snapshot: TransportSnapshot,
-  readiness: ApplicationReadiness,
-): ProgressStageDefinition[] {
-  const transportReady = snapshot.phase === "ready";
-  const apiStatus: ProgressStageDefinition["status"] = readiness.phase === "ready"
-    ? "complete"
-    : readiness.phase === "error"
-      ? "error"
-      : transportReady
-        ? "active"
-        : "pending";
-
-  return [
-    {
-      id: "command-center-session",
-      label: "Command Center session",
-      description: transportReady
-        ? "The embedded application session is connected."
-        : transportMessage(snapshot),
-      status: snapshot.phase === "error" ? "error" : transportReady ? "complete" : "active",
-    },
-    {
-      id: "binance-api-readiness",
-      label: "Binance API and data models",
-      description: readiness.phase === "ready"
-        ? "The API responded and the Binance data models are available."
-        : readiness.message ?? "Checking the API and its data-model attachments.",
-      status: apiStatus,
-      statusLabel: readiness.phase === "retrying" ? "Retrying" : undefined,
-    },
-  ];
-}
-
-function startupFeedbackState(
-  snapshot: TransportSnapshot,
-  readiness: ApplicationReadiness,
-): ApplicationStatusScreenState {
-  if (snapshot.phase === "error" || readiness.phase === "error") return "error";
-  if (readiness.phase === "retrying" || snapshot.fastApiState?.status === "runtime-starting") {
-    return "retrying";
-  }
-  return "loading";
-}
-
-export default function App() {
-  const [snapshot, setSnapshot] = useState<TransportSnapshot>({ phase: "initializing", context: null, fastApiState: null, error: null });
-  const [transport, setTransport] = useState<ApiTransport | null>(null);
-  const [connectionAttempt, setConnectionAttempt] = useState(0);
-  const [route, setRoute] = useState<RouteId>(() => routeFromPath(window.location.pathname));
-  const [compactNavigation, setCompactNavigation] = useState(isCompactNavigationViewport);
-  const [navigationOpen, setNavigationOpen] = useState(() => !isCompactNavigationViewport());
-  const [createKind, setCreateKind] = useState<CreateKind | null>(null);
-  const [detail, setDetail] = useState<{ kind: DetailKind; uid: string } | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  useEffect(() => {
-    setSnapshot({ phase: "initializing", context: null, fastApiState: null, error: null });
-    setTransport(null);
-    const connection = createApplicationTransport(setSnapshot);
-    setTransport(connection.transport);
-    return connection.dispose;
-  }, [connectionAttempt]);
-
-  const readiness = useApplicationReadiness(
-    transport,
-    snapshot.phase,
-    snapshot.fastApiState?.status,
-  );
-
-  useEffect(() => {
-    if (window.location.pathname.startsWith("/universe-sources")) {
-      window.history.replaceState({}, "", ROUTES.universes);
-    }
-    const update = () => { setRoute(routeFromPath(window.location.pathname)); setDetail(null); };
-    window.addEventListener("popstate", update);
-    return () => window.removeEventListener("popstate", update);
-  }, []);
-  useEffect(() => {
-    const media = window.matchMedia(COMPACT_NAVIGATION_QUERY);
-    const update = () => {
-      setCompactNavigation(media.matches);
-      setNavigationOpen(!media.matches);
-    };
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  const retryStartup = useCallback(() => {
-    if (snapshot.phase === "error") {
-      setConnectionAttempt((value) => value + 1);
-      return;
-    }
-    readiness.retry();
-  }, [readiness.retry, snapshot.phase]);
-
-  const navigate = useCallback((nextRoute: RouteId) => {
-    const pathname = ROUTES[nextRoute];
-    window.history.pushState({}, "", pathname);
-    setRoute(nextRoute);
-    setDetail(null);
-    if (window.matchMedia(COMPACT_NAVIGATION_QUERY).matches) setNavigationOpen(false);
-  }, []);
-  const onNavigate = useCallback((intent: NavigationIntent) => { if (intent.destinationId === "documentation") { window.location.assign("/docs/"); return; } navigate(intent.destinationId as RouteId); }, [navigate]);
-  const changed = useCallback(() => { setRefreshKey((value) => value + 1); }, []);
-  const created = useCallback(() => { setCreateKind(null); changed(); }, [changed]);
-  const openDetail = useCallback((item: { uid: string }) => setDetail({ kind: detailKindForRoute(route), uid: item.uid }), [route]);
-
-  const content = useMemo(() => {
-    if (!transport) return null;
-    const common = { transport, refreshKey, onCreate: () => setCreateKind(createKindForRoute(route)) };
-    if (route === "assets") return <AssetsList {...common} onOpen={(item: Asset) => openDetail(item)} />;
-    if (route === "accounts") return <AccountsList {...common} onOpen={(item: Account) => openDetail(item)} />;
-    if (route === "bars") return <BarsList {...common} onOpen={(item: BarConfiguration) => openDetail(item)} />;
-    if (route === "universes") return <UniversesList {...common} onOpen={(item: Universe) => openDetail(item)} />;
-    if (route === "derived-universes") return <DerivedUniversesList {...common} onOpen={(item: DerivedUniverse) => openDetail(item)} />;
-    if (route === "signals") return <SignalsList {...common} onOpen={(item: SignalConfiguration) => openDetail(item)} />;
-    if (route === "rebalances") return <RebalancesList {...common} onOpen={(item: RebalanceConfiguration) => openDetail(item)} />;
-    return <PortfoliosList {...common} onOpen={(item: PortfolioConfiguration) => openDetail(item)} />;
-  }, [openDetail, refreshKey, route, transport]);
-
-  if (snapshot.phase !== "ready" || !transport || readiness.phase !== "ready") {
-    const failed = snapshot.phase === "error" || readiness.phase === "error";
-    const message = snapshot.phase !== "ready"
-      ? transportMessage(snapshot)
-      : readiness.phase === "error"
-        ? readiness.message
-        : "The application will open when the API and Binance data models are ready.";
-    const notice = readiness.phase === "retrying"
-      ? (readiness.message ?? "The backend is still starting.")
-        + " Retrying automatically every "
-        + durationLabel(STARTUP_RETRY_DELAY_MS)
-        + "."
-      : undefined;
-
+function ActionResult({
+  action,
+  errorTitle,
+  onDismissError,
+}: {
+  action: ActionState<unknown>;
+  errorTitle: string;
+  onDismissError: () => void;
+}) {
+  if (action.state === "idle") return null;
+  if (action.state === "loading") {
     return (
-      <ApplicationStatusScreen
-        action={failed ? { label: "Retry startup", onSelect: retryStartup } : undefined}
-        eyebrow={failed ? "Binance Connectors unavailable" : "Binance Connectors startup"}
-        message={message}
-        notice={notice}
-        stages={startupStages(snapshot, readiness)}
-        state={startupFeedbackState(snapshot, readiness)}
-        title={failed ? "Application could not start" : "Preparing Binance Connectors"}
-        variant="viewport"
+      <RequestProgressDialog
+        open
+        title={action.label}
+        message="Waiting for the Binance Connectors API."
       />
     );
   }
+  if (action.state === "error") {
+    return (
+      <RequestErrorDialog
+        open
+        title={errorTitle}
+        message={action.message}
+        onClose={onDismissError}
+      />
+    );
+  }
+  return (
+    <section className="action-result" aria-live="polite">
+      <div className="section-heading">
+        <h3>{action.label}</h3>
+        <StatusPill tone="success">Complete</StatusPill>
+      </div>
+      <pre>{JSON.stringify(action.result, null, 2)}</pre>
+    </section>
+  );
+}
 
-  return <div className="app-shell">
-    {navigationOpen ? <ApplicationNavigationPanel
-      activeDestinationId={route}
-      application={NAVIGATION}
-      className="app-navigation"
-      onClose={compactNavigation ? () => setNavigationOpen(false) : undefined}
-      onNavigate={onNavigate}
-      panelWidth="17rem"
-      showDestinationDescriptions
-    /> : null}
-    <main className="app-main">
-      {compactNavigation && !navigationOpen ? <button
-        aria-label="Open Binance Connectors navigation"
-        className="icon-button mobile-navigation-trigger"
-        onClick={() => setNavigationOpen(true)}
-        type="button"
-      ><Menu aria-hidden="true" size={18} /></button> : null}
-      <ApplicationPage maxWidth="full">
-        <ApplicationPageStack>
-          {detail ? <DetailView {...detail} transport={transport} onBack={() => setDetail(null)} onChanged={changed} /> : content}
-        </ApplicationPageStack>
-      </ApplicationPage>
-      {createKind ? <CreateDialog kind={createKind} transport={transport} onClose={() => setCreateKind(null)} onCreated={created} /> : null}
-    </main>
-  </div>;
+function AssetsPage({ transport }: { transport: ApiTransport }) {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const [accountUid, setAccountUid] = useState("");
+  const [symbols, setSymbols] = useState("BTCUSDT, ETHUSDT");
+  const [timeout, setTimeoutValue] = useState(30);
+  const [action, setAction] = useState<ActionState<AssetRegistrationPlanResponse | AssetRegistrationExecuteResponse>>({ state: "idle" });
+  const [operation, setOperation] = useState<AssetRegistrationOperationResponse | null>(null);
+  const [approvedRequestKey, setApprovedRequestKey] = useState<string | null>(null);
+  const [assetRefreshKey, setAssetRefreshKey] = useState(0);
+  const activeRequest = useRef<AbortController | null>(null);
+  const api = useMemo(() => createApiClient(transport), [transport]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setAccountsLoading(true);
+    setAccountsError(null);
+    api.get<ResourceCollection<Account>>(
+      `${API_ENDPOINTS.accounts}?limit=100&offset=0&active=true&ordering=account_name`,
+      controller.signal,
+    )
+      .then((response) => setAccounts(response.items))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setAccountsError(formatError(error));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAccountsLoading(false);
+      });
+    return () => controller.abort();
+  }, [api]);
+
+  const accountOptions = useMemo<ResourcePickerOption[]>(() => accounts.map((account) => ({
+    value: account.uid,
+    label: account.account_name,
+    subtitle: `${account.is_paper ? "Paper" : "Live"} · ${account.unique_identifier}`,
+    keywords: [account.unique_identifier, account.is_paper ? "paper" : "live"],
+  })), [accounts]);
+
+  const request = useMemo<AssetRegistrationRequest>(() => ({
+    account_uid: accountUid,
+    symbols: normalizeSymbols(symbols),
+    timeout,
+  }), [accountUid, symbols, timeout]);
+  const requestKey = JSON.stringify(request);
+  const busy = action.state === "loading";
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  function inputsChanged() {
+    setApprovedRequestKey(null);
+    setOperation(null);
+    if (action.state !== "loading") setAction({ state: "idle" });
+  }
+
+  async function submit(event: FormEvent, execution: "plan" | "execute") {
+    event.preventDefault();
+    if (!accountUid) {
+      setAction({ state: "error", message: "Select a registered Binance account." });
+      return;
+    }
+    if (!request.symbols.length) {
+      setAction({ state: "error", message: "Enter at least one symbol." });
+      return;
+    }
+
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setOperation(null);
+    setAction({ state: "loading", label: execution === "plan" ? "Planning registration" : "Registering assets" });
+    try {
+      let current = await api.post<AssetRegistrationOperationResponse>(
+        API_ENDPOINTS.assetRegistrationOperations,
+        { action: execution, request },
+        controller.signal,
+      );
+      setOperation(current);
+      const pollingDeadline = Date.now() + ASSET_OPERATION_POLL_TIMEOUT_MS;
+
+      while (current.status === "queued" || current.status === "running") {
+        if (Date.now() >= pollingDeadline) {
+          throw new Error(
+            `Registration status did not reach a terminal state within ${ASSET_OPERATION_POLL_TIMEOUT_MS / 60_000} minutes.`,
+          );
+        }
+        const pollAfterMs = Math.max(250, Math.min(current.poll_after_ms || 500, 5000));
+        await waitForPoll(pollAfterMs, controller.signal);
+        current = await api.get<AssetRegistrationOperationResponse>(
+          assetRegistrationOperationPath(current.operation_uid),
+          controller.signal,
+        );
+        setOperation(current);
+      }
+
+      if (current.status === "failed") {
+        throw new Error(current.error?.message ?? "Asset registration failed.");
+      }
+      if (!current.result) {
+        throw new Error("The completed registration operation did not return a result.");
+      }
+
+      if (execution === "plan") {
+        const result = current.result as AssetRegistrationPlanResponse;
+        setApprovedRequestKey(result.can_register ? requestKey : null);
+        setAction({ state: "success", label: "Registration plan", result });
+      } else {
+        const result = current.result as AssetRegistrationExecuteResponse;
+        setApprovedRequestKey(null);
+        setAssetRefreshKey((currentKey) => currentKey + 1);
+        setAction({ state: "success", label: "Registration execution", result });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setAction({ state: "error", message: formatError(error) });
+    } finally {
+      if (activeRequest.current === controller) activeRequest.current = null;
+    }
+  }
+
+  const lastPlan = action.state === "success" && "can_register" in action.result
+    ? action.result as AssetRegistrationPlanResponse
+    : null;
+
+  return (
+    <ApplicationPage as="main" maxWidth="full">
+      <ApplicationPageStack>
+        <ApplicationPageHeader
+          eyebrow="Assets"
+          title="Register Binance-backed assets"
+          description="Use a registered Binance account to resolve every symbol to its connector asset ID before writing Main Sequence assets. Use exact exchange symbols such as BTCUSDT."
+        />
+        <ApplicationCard header={<h2>Registration scope</h2>}>
+          <form className="workflow-form" onSubmit={(event) => submit(event, "plan")}>
+            <div className="field resource-picker-field">
+              <label id="asset-registration-account-label">Registered Binance account</label>
+              <ResourcePicker
+                ariaLabelledBy="asset-registration-account-label"
+                disabled={busy || accountsError !== null}
+                emptyMessage="No active registered Binance accounts."
+                fullWidth
+                loading={accountsLoading}
+                mode="single"
+                onValueChange={(value) => {
+                  setAccountUid(value);
+                  inputsChanged();
+                }}
+                options={accountOptions}
+                placeholder="Select the account used for Binance access"
+                searchable
+                searchPlaceholder="Search registered accounts"
+                value={accountUid || null}
+              />
+              {accountsError ? <span className="field-error">{accountsError}</span> : null}
+              {!accountsLoading && !accountsError && accountOptions.length === 0 ? (
+                <span>No active account is registered. <a href="/accounts">Register an account first.</a></span>
+              ) : (
+                <span>The API uses the selected account's stored, encrypted keys; the browser never sends or receives them.</span>
+              )}
+            </div>
+            <label className="field">Exact Binance symbols <span>Comma or space separated</span>
+              <textarea value={symbols} disabled={busy} onChange={(event) => { setSymbols(event.target.value); inputsChanged(); }} rows={3} placeholder="BTCUSDT, ETHUSDT, SOLUSDT" />
+            </label>
+
+            <label className="field">Timeout (seconds)
+              <input type="number" min={1} max={300} value={timeout} disabled={busy} onChange={(event) => { setTimeoutValue(Number(event.target.value)); inputsChanged(); }} />
+            </label>
+
+            <div className="form-actions">
+              <button className="button button--secondary" type="submit" disabled={busy || accountsLoading || Boolean(accountsError) || !accountUid}>Build plan</button>
+              <button
+                className="button button--primary"
+                type="button"
+                disabled={busy || approvedRequestKey !== requestKey}
+                onClick={(event) => void submit(event as unknown as FormEvent, "execute")}
+              >
+                Execute approved plan
+              </button>
+            </div>
+            <p className="form-note">Execution becomes available only when the current inputs have a plan with no registration blockers.</p>
+          </form>
+        </ApplicationCard>
+
+        {lastPlan ? (
+          <ApplicationCard header={<div className="card-title-row"><h2>Plan readiness</h2><StatusPill tone={lastPlan.can_register ? "success" : "warning"}>{lastPlan.can_register ? "Ready" : "Blocked"}</StatusPill></div>}>
+            <SummaryList value={lastPlan.plan_summary} />
+            <SymbolList label="Missing from Binance" values={lastPlan.missing_symbols_from_binance} />
+            <SymbolList label="Will be registered" values={lastPlan.missing_symbols_to_register} />
+            <WarningList warnings={lastPlan.warnings_by_symbol} />
+          </ApplicationCard>
+        ) : null}
+        {operation ? <RegistrationProgress operation={operation} /> : null}
+        {action.state !== "loading" || !operation ? (
+          <ActionResult
+            action={action}
+            errorTitle="Asset registration request failed"
+            onDismissError={() => setAction({ state: "idle" })}
+          />
+        ) : null}
+        <AssetResourceList transport={transport} refreshKey={assetRefreshKey} />
+      </ApplicationPageStack>
+    </ApplicationPage>
+  );
+}
+
+export default function App() {
+  const [market, setMarket] = useState<Market>("spot");
+  // A new connection must never inherit an account form or a submitted review from another market.
+  return <MarketApp key={market} market={market} onMarketChange={setMarket} />;
+}
+
+function MarketApp({ market, onMarketChange }: { market: Market; onMarketChange: (market: Market) => void }) {
+  const transportState = useBinanceApiTransport(market);
+  const [route, setRoute] = useState<RouteId>(() => routeFromPath(window.location.pathname));
+  const [configuration, setConfiguration] = useState<ProjectConfigurationResponse | null>(null);
+  // The Binance Agent and its Environment, from the API's configuration on page load; never the build.
+  const siteAgent = useSiteAgent(
+    configuration,
+    market === "spot" ? transportState.platformRequests : null,
+    transportState.context ? transportState.context.userUid : undefined,
+  );
+  const [configurationError, setConfigurationError] = useState<string | null>(null);
+  const [configurationLoading, setConfigurationLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const onPopState = () => setRoute(routeFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const navigate = useCallback((nextRoute: RouteId) => {
+    const path = ROUTE_PATHS[nextRoute];
+    if (window.location.pathname !== path) window.history.pushState({}, "", path);
+    setRoute(nextRoute);
+  }, []);
+
+  useEffect(() => {
+    if (!transportState.transport) return;
+    const controller = new AbortController();
+    setConfigurationLoading(true);
+    setConfigurationError(null);
+    loadProjectConfiguration(transportState.transport, controller.signal)
+      .then((profile) => {
+        if (controller.signal.aborted) return;
+        if (profile.account_family !== market || profile.paper_environment !== "binance_demo") {
+          throw new Error("The API did not confirm the selected market and Binance Demo Trading. Registration is disabled.");
+        }
+        setConfiguration(profile);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setConfigurationError(formatError(error));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setConfigurationLoading(false);
+      });
+    return () => controller.abort();
+  }, [market, reloadKey, transportState.transport]);
+
+  const terminalTransportError = transportState.error && !transportState.transport;
+
+  const handleNavigation = useCallback((intent: NavigationIntent) => {
+    if (intent.destinationId === "documentation") {
+      window.location.assign("/docs/");
+      return;
+    }
+    navigate(intent.destinationId as RouteId);
+  }, [navigate]);
+
+  const shell = (
+    <div className="cc-application-navigation-shell application-shell">
+      <ApplicationNavigationPanel
+        activeDestinationId={route}
+        application={NAVIGATION}
+        className="application-navigation"
+        onNavigate={handleNavigation}
+        panelWidth="248px"
+        showDestinationDescriptions
+      />
+      <div className="cc-application-navigation-shell__content application-content">
+        <label className="market-picker">
+          Market
+          <select value={market} onChange={(event) => onMarketChange(event.target.value as Market)}>
+            <option value="spot">Spot</option>
+            <option value="usdm">USD-M Futures</option>
+          </select>
+        </label>
+        {terminalTransportError || (!transportState.transport && transportState.status !== "starting") ? (
+          <ApplicationPage as="main" maxWidth="full">
+            <ApplicationStatusScreen
+              state="error"
+              title="Application unavailable"
+              message={transportState.error ?? transportMessage(transportState.status)}
+            />
+          </ApplicationPage>
+        ) : !transportState.transport ? (
+          <ApplicationPage as="main" maxWidth="full">
+            <ApplicationStatusScreen
+              state="loading"
+              title="Starting Binance Connectors"
+              message={transportMessage(transportState.status)}
+            />
+          </ApplicationPage>
+        ) : !configurationError && (configurationLoading || !configuration) ? (
+          <ApplicationPage as="main" maxWidth="full">
+            <ApplicationStatusScreen
+              state="loading"
+              title="Loading application configuration"
+              message={transportMessage(transportState.status)}
+            />
+          </ApplicationPage>
+        ) : configurationError ? (
+          <ApplicationPage as="main" maxWidth="full">
+            <ApplicationStatusScreen
+              state="error"
+              title="Application configuration unavailable"
+              message={configurationError}
+              action={{ label: "Try again", onSelect: () => setReloadKey((value) => value + 1) }}
+            />
+          </ApplicationPage>
+        ) : route === "assets" ? (
+          <AssetsPage transport={transportState.transport} />
+        ) : route === "accounts" ? (
+          <AccountsPage market={market} transport={transportState.transport} />
+        ) : route === "bars" && configuration ? (
+          <BarsConfigurationsPage
+            transport={transportState.transport}
+            configuration={configuration}
+          />
+        ) : route === "signals" ? (
+          <SignalsPage transport={transportState.transport} />
+        ) : route === "rebalances" ? (
+          <PortfoliosPage key="rebalances" transport={transportState.transport} section="rebalances" />
+        ) : (
+          <PortfoliosPage key="portfolios" transport={transportState.transport} />
+        )}
+      </div>
+      {market === "spot" && configuration && <DockedBinanceAgentRail />}
+    </div>
+  );
+
+  // One conversation engine above the shell, so neither the shell nor its pages remount for it.
+  return (
+    <BinanceAgentAssistant agent={market === "spot" && configuration ? siteAgent : null} platformRequests={transportState.platformRequests}>
+      {shell}
+    </BinanceAgentAssistant>
+  );
 }

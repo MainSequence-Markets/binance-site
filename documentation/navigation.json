@@ -7,7 +7,7 @@
       "doc": "surfaces/index",
       "items": [
         { "label": "Registry operations", "doc": "surfaces/registry", "items": [] },
-        { "label": "Market-cap Universes", "doc": "surfaces/market-cap-universes", "items": [] },
+        { "label": "Price feeds", "doc": "surfaces/price-feeds", "items": [] },
         { "label": "Signals and portfolios", "doc": "surfaces/signals-and-portfolios", "items": [] }
       ]
     },

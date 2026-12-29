@@ -15,7 +15,14 @@ your `mainsequence login` session:
 MAINSEQUENCE_ENDPOINT=http://local-backend:8000 uv run uvicorn api.app.main:app --host 127.0.0.1 --port 8321
 ```
 
-In development the page sends its API requests to its own Vite dev server under
+For USD-M, run the second entry point alongside Spot in a separate terminal.
+
+```bash
+BINANCE_CONNECTORS_ACCOUNT_FAMILY=usdm MAINSEQUENCE_ENDPOINT=http://local-backend:8000 uv run uvicorn api.usdm.main:app --host 127.0.0.1 --port 8322
+```
+
+The USD-M proxy uses `/__binance_usdm_api__` and `VITE_USDM_API_BASE_URL` (default
+`http://127.0.0.1:8322`). In development the Spot page sends its API requests to its own Vite dev server under
 `/__binance_api__`. The dev server's local API proxy (`vite.local-api-proxy.ts`) forwards them to
 `VITE_API_BASE_URL` (default `http://127.0.0.1:8321`) with `Authorization: Bearer` set to your
 current Main Sequence access token. It asks the `mainsequence` CLI for that token
