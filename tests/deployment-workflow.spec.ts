@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-// The static-site declaration: a 2.3.0 static_site that names the Binance Connectors API instead of
+// The static-site declaration: a 3.0.0 static_site that names the Binance Connectors API instead of
 // pinning a release UID. It needs no page, so it runs in the same suite without a browser.
 const workflow = readFileSync(
   new URL("../.mainsequence/workflows/binance-connectors-site.yaml", import.meta.url),
   "utf8",
 ).replace(/^\s*#.*$/gm, "");
 
-test("keeps the site's key as a 2.3.0 static_site", () => {
-  expect(workflow).toMatch(/^api_version: "2\.3\.0"$/m);
+test("keeps the site's key as a 3.0.0 static_site", () => {
+  expect(workflow).toMatch(/^api_version: "3\.0\.0"$/m);
   expect(workflow).toMatch(/^- key: binance-connectors-site\n {2}kind: static_site$/m);
   expect(workflow).not.toMatch(/release_kind|kind: resource_release/);
 });
