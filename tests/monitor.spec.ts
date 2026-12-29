@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { assertCommandCenterPageLayout, COMMAND_CENTER_LAYOUT_VIEWPORTS } from "@dev-mainsequence/command-center-sdk/layout/testing";
 import { buildThemeCssVariableMap, quartzLightTheme } from "@dev-mainsequence/command-center-sdk/theme";
@@ -239,11 +240,11 @@ for (const pointer of ["fine", "coarse"] as const) {
 
 // binance-connectors ADR 0021: credentials are typed once, stored encrypted by the connector, and
 // never come back. The API returns the key's fingerprint and when the credentials were stored.
-const API_KEY = "AKIAEXAMPLEKEY0123456789";
-const API_SECRET = "hunter2-very-secret-value";
 const account = { uid: "account-1", account_uid: "account-1", unique_identifier: "ab12cd34ef56ab78__BINANCE", account_name: "Treasury spot", account_family: "spot", is_paper: false, account_is_active: true, api_key_fingerprint: "ab12cd34ef56ab78", has_credentials: true, credentials_updated_at: "2026-10-24T10:00:00Z", credentials_updated_by_user_uid: "user-1", can_trade: true, snapshot_time: "2026-10-24T10:00:00Z" };
 
 test("registers an account from typed credentials that never reappear", async ({ page }) => {
+  const testKey = randomUUID();
+  const testSecret = randomUUID();
   const bodies: Array<Record<string, unknown>> = [];
   const requestedPaths: string[] = [];
   page.on("request", (request) => requestedPaths.push(new URL(request.url()).pathname));
@@ -266,12 +267,12 @@ test("registers an account from typed credentials that never reappear", async ({
   await expect(keyField).toHaveAttribute("type", "password");
   await expect(secretField).toHaveAttribute("type", "password");
   await expect(dialog.getByRole("button", { name: "Register account" })).toBeDisabled();
-  await keyField.fill(API_KEY);
-  await secretField.fill(API_SECRET);
+  await keyField.fill(testKey);
+  await secretField.fill(testSecret);
   await dialog.getByRole("button", { name: "Register account" }).click();
   await expect(dialog).toBeHidden();
 
-  const body = { account_name: "Treasury spot", account_family: "spot", environment: "live", api_key: API_KEY, api_secret: API_SECRET };
+  const body = { account_name: "Treasury spot", account_family: "spot", environment: "live", api_key: testKey, api_secret: testSecret };
   expect(bodies).toEqual([body, body]);
   expect(requestedPaths.some((path) => path.includes("secret-references"))).toBe(false);
 
@@ -283,8 +284,8 @@ test("registers an account from typed credentials that never reappear", async ({
   await expect(page.getByText(/Stored encrypted/)).toBeVisible();
   await expect(page.getByText(/Secret/)).toHaveCount(0);
   const content = await page.content();
-  expect(content).not.toContain(API_KEY);
-  expect(content).not.toContain(API_SECRET);
+  expect(content).not.toContain(testKey);
+  expect(content).not.toContain(testSecret);
 });
 
 test("creates one Universe without exposing a source workflow", async ({ page }) => {
