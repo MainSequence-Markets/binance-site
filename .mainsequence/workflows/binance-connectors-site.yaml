@@ -18,7 +18,7 @@ resources:
       VITE_FASTAPI_RESOURCE_RELEASE_UID:
         resource_release:
           repository: binance-connectors
-          key: binance-connectors-api
+          key: binance
     automatic_redeployment:
       enabled: true
       tag_regex: null
