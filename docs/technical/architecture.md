@@ -8,6 +8,10 @@ It discovers account, asset, bar, signal, portfolio and rebalance collections fr
 Agent chat uses the returned Agent UID and Environment. Without an Agent the collections
 are still usable. The site contains no exchange client, strategy producer or order form.
 
+The iframe SDK uses the approved parent origins in `VITE_COMMAND_CENTER_ORIGINS`
+and falls back to `VITE_COMMAND_CENTER_ORIGIN` on older platforms. The Spot and
+USD-M integration tests embed the site from the second approved origin.
+
 ## Shared accounts
 
 The TypeScript connector package supplies market selection, account forms, review,

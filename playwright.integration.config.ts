@@ -42,7 +42,10 @@ export default defineConfig({
         "vite build --outDir node_modules/.cache/binance-integration && " +
         "vite preview --outDir node_modules/.cache/binance-integration --host 127.0.0.1 --port 4673 --strictPort",
       env: {
-        VITE_COMMAND_CENTER_ORIGIN: "http://127.0.0.1:4674",
+        // The parent on port 4674 is the second approved host in a production build.
+        VITE_COMMAND_CENTER_ORIGIN: "https://primary.example.invalid",
+        VITE_COMMAND_CENTER_ORIGINS:
+          "https://primary.example.invalid,http://127.0.0.1:4674",
         VITE_FASTAPI_RESOURCE_RELEASE_UID:
           "11111111-1111-4111-8111-111111111111",
         VITE_USDM_FASTAPI_RESOURCE_RELEASE_UID:

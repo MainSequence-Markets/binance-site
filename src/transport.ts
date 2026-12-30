@@ -150,6 +150,7 @@ export function useBinanceApiTransport(market: Market): ApplicationTransportStat
     let caller: string | undefined;
     const client = createStaticSiteIframeClient({
       channel: CHANNEL,
+      hostOrigins: import.meta.env.VITE_COMMAND_CENTER_ORIGINS,
       hostOrigin,
       fastApiRetryPolicy: false,
       parentWindow: window.parent,
