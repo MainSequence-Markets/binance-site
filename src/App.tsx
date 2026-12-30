@@ -1,3 +1,4 @@
+import { MarketSelector, connectorSessionKey, requireMarket } from "@dev-mainsequence/markets-connectors";
 import {
   ApplicationStatusScreen,
   ProgressStageList,
@@ -32,7 +33,7 @@ import {
   type ProjectConfigurationResponse,
   type ResourceCollection,
 } from "./api";
-import { useBinanceApiTransport, type ApplicationTransportStatus } from "./transport";
+import { RELEASE_UIDS, useBinanceApiTransport, type ApplicationTransportStatus } from "./transport";
 import { AccountsPage } from "./accounts";
 import { BinanceAgentAssistant, DockedBinanceAgentRail, useSiteAgent } from "./assistant";
 import { AssetResourceList } from "./assetResource";
@@ -548,6 +549,15 @@ export default function App() {
 
 function MarketApp({ market, onMarketChange }: { market: Market; onMarketChange: (market: Market) => void }) {
   const transportState = useBinanceApiTransport(market);
+  return <SessionApp key={transportState.context?.userUid ?? "local"} market={market}
+    onMarketChange={onMarketChange} transportState={transportState} />;
+}
+
+function SessionApp({ market, onMarketChange, transportState }: {
+  market: Market;
+  onMarketChange: (market: Market) => void;
+  transportState: ReturnType<typeof useBinanceApiTransport>;
+}) {
   const [route, setRoute] = useState<RouteId>(() => routeFromPath(window.location.pathname));
   const [configuration, setConfiguration] = useState<ProjectConfigurationResponse | null>(null);
   // The Binance Agent and its Environment, from the API's configuration on page load; never the build.
@@ -580,8 +590,10 @@ function MarketApp({ market, onMarketChange }: { market: Market; onMarketChange:
     loadProjectConfiguration(transportState.transport, controller.signal)
       .then((profile) => {
         if (controller.signal.aborted) return;
-        if (profile.account_family !== market || profile.paper_environment !== "binance_demo") {
-          throw new Error("The API did not confirm the selected market and Binance Demo Trading. Registration is disabled.");
+        requireMarket(profile, market, "binance_demo");
+        if (transportState.context?.userUid && profile.request_user_uid &&
+            transportState.context.userUid !== profile.request_user_uid) {
+          throw new Error("The API returned a different user. Reload Command Center.");
         }
         setConfiguration(profile);
       })
@@ -615,13 +627,9 @@ function MarketApp({ market, onMarketChange }: { market: Market; onMarketChange:
         showDestinationDescriptions
       />
       <div className="cc-application-navigation-shell__content application-content">
-        <label className="market-picker">
-          Market
-          <select value={market} onChange={(event) => onMarketChange(event.target.value as Market)}>
-            <option value="spot">Spot</option>
-            <option value="usdm">USD-M Futures</option>
-          </select>
-        </label>
+        <MarketSelector<Market> className="market-picker" market={market}
+          markets={[{ value: "spot", label: "Spot" }, { value: "usdm", label: "USD-M Futures" }]}
+          onChange={onMarketChange} />
         {terminalTransportError || (!transportState.transport && transportState.status !== "starting") ? (
           <ApplicationPage as="main" maxWidth="full">
             <ApplicationStatusScreen
@@ -658,7 +666,12 @@ function MarketApp({ market, onMarketChange }: { market: Market; onMarketChange:
         ) : route === "assets" ? (
           <AssetsPage transport={transportState.transport} />
         ) : route === "accounts" ? (
-          <AccountsPage market={market} transport={transportState.transport} />
+          <AccountsPage market={market} transport={transportState.transport}
+            sessionKey={connectorSessionKey({
+              provider: "binance", market, release: RELEASE_UIDS[market] || "local-" + market,
+              user: transportState.context?.userUid || configuration?.request_user_uid || "local",
+              tenant: configuration?.organization_environment_uid ?? undefined,
+            })} />
         ) : route === "bars" && configuration ? (
           <BarsConfigurationsPage
             transport={transportState.transport}

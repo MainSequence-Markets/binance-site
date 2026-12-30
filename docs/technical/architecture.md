@@ -7,3 +7,15 @@ markets discards the previous connection, form state and credentials. Only Spot 
 It discovers account, asset, bar, signal, portfolio and rebalance collections from the API.
 Agent chat uses the returned Agent UID and Environment. Without an Agent the collections
 are still usable. The site contains no exchange client, strategy producer or order form.
+
+## Shared accounts
+
+The TypeScript connector package supplies market selection, account forms, review,
+editing, key rotation and removal, deletion review, holdings and sync. The monitor
+provides the release binding, Demo and Live labels, balance formatting and selects the shared
+managed broker capability mapping. An explicit account capability object takes precedence.
+USD-M disables Agent key requests regardless of the advertised capabilities.
+
+User or market changes discard the account session and cancel outstanding reads.
+Only a GET with an explicit retryable dependency startup error can be replayed.
+A write with an uncertain result must be checked against the account list.

@@ -10,6 +10,25 @@ Use Node 24, `npm ci`, `npm run check`, `npm run test:e2e` and `npm run build`.
 Browser tests use synthetic balances and collection responses. Discovery fixtures in
 `tests/discovery.json` come from the backend's six collection routers.
 
+## Managed account integration
+
+The site pins the local `@dev-mainsequence/markets-connectors` 0.2.1 tarball
+in `vendor/`. Regenerate it with `npm pack` in the companion checkout, copy the
+artifact into `vendor/`, and update the package and lockfile together. Use the
+matching Command Center SDK and run a clean install to verify the integrity pin.
+
+Run the additional browser suite with the Binance Python backend and its test
+dependencies installed in its own virtual environment.
+
+```sh
+BINANCE_BACKEND_DIR=/path/to/binance-connectors npm run test:integration
+```
+
+The test builds a separate production-mode iframe, starts two loopback APIs
+and uses the Binance routers and SDK request identity. The parent host, identity
+service, brokerage responses and Markets persistence are fixtures. The tests
+use synthetic keys and never call an exchange or Main Sequence release.
+
 ## License
 
 Binance Connectors Monitor is licensed under the PolyForm Shield License 1.0.0. See

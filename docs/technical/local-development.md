@@ -47,6 +47,7 @@ Before publishing a change, run:
 npm run check
 npm run build
 npm run test:e2e
+BINANCE_BACKEND_DIR=/path/to/binance-connectors npm run test:integration
 ```
 
 `npm run check` audits consumer CSS against the installed Command Center theme contract and runs
@@ -55,3 +56,9 @@ application and `/docs/` Docusaurus artifact. The browser suite must exercise th
 artifact with mocked API contracts and verify a nested documentation route. The same run tests the
 local API proxy against a stand-in API: the developer token it adds, the identity headers it drops,
 the requests it refuses, and token renewal through the CLI.
+
+The integration suite runs the production-mode site in a test Command Center
+iframe. Both API processes use the installed Binance backend's own routers and
+SDK identity middleware. A local identity service, synthetic accounts, balances
+and holdings replace the hosted dependencies. Use the backend's test environment
+with Uvicorn installed. No login, API keys or running releases are needed.

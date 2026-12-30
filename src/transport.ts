@@ -1,3 +1,4 @@
+import { requestWithStartupRetry } from "@dev-mainsequence/markets-connectors";
 import {
   createStaticSiteIframeClient,
   type StaticSiteFastApiTransportStatus,
@@ -14,7 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { readApiResponse, type ApiTransport, type Market } from "./api";
 
 const CHANNEL = "mainsequence.binance-connectors" as const;
-const RELEASE_UIDS = {
+export const RELEASE_UIDS = {
   spot: import.meta.env.VITE_FASTAPI_RESOURCE_RELEASE_UID?.trim(),
   usdm: import.meta.env.VITE_USDM_FASTAPI_RESOURCE_RELEASE_UID?.trim(),
 };
@@ -77,7 +78,8 @@ function createDirectTransport(market: Market): ApiTransport {
   return {
     async request<T>(path: string, init?: RequestInit) {
       assertRelativeApiPath(path);
-      const response = await fetch(new URL(import.meta.env.DEV ? proxy + path : path, baseUrl), init);
+      const url = new URL(import.meta.env.DEV ? proxy + path : path, baseUrl);
+      const response = await requestWithStartupRetry(() => fetch(url, { ...init, redirect: "error" }), init);
       return readApiResponse<T>(response);
     },
   };
@@ -145,13 +147,26 @@ export function useBinanceApiTransport(market: Market): ApplicationTransportStat
     }
 
     let connected = false;
+    let caller: string | undefined;
     const client = createStaticSiteIframeClient({
       channel: CHANNEL,
       hostOrigin,
+      fastApiRetryPolicy: false,
       parentWindow: window.parent,
       onContext(nextContext) {
         applyContextTheme(nextContext);
+        if (caller && caller !== nextContext.userUid) client.clearFastApiCredentials();
+        caller = nextContext.userUid || undefined;
         setContext(nextContext);
+        if (!nextContext.userUid) {
+          window.clearTimeout(handshakeTimer);
+          connected = false;
+          setTransport(null);
+          setPlatformRequests(null);
+          setStatus("unavailable");
+          setError("Sign in to Command Center to continue.");
+          return;
+        }
         setError(null);
         // The SDK refuses delegated FastAPI and platform requests until the host's first context
         // (integrate-static-site-iframe), so the application gets its transport only then.
@@ -175,7 +190,9 @@ export function useBinanceApiTransport(market: Market): ApplicationTransportStat
     const apiTransport: ApiTransport = {
       async request<T>(path: string, init?: RequestInit) {
         assertRelativeApiPath(path);
-        const response = await client.fetchFastApi({ resourceReleaseUid: releaseUid, path }, init);
+        const response = await requestWithStartupRetry(
+          () => client.fetchFastApi({ resourceReleaseUid: releaseUid, path }, init), init,
+        );
         return readApiResponse<T>(response);
       },
     };

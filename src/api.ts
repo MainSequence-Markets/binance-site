@@ -1,12 +1,11 @@
+export type { Account } from "@dev-mainsequence/markets-connectors";
+
 export const API_ENDPOINTS = {
   configuration: "/v1/project-state/configuration",
   assets: "/v1/assets",
   assetDiscovery: "/v1/assets/discovery",
   assetRegistrationOperations: "/v1/assets/registration/operations",
   accounts: "/v1/accounts",
-  accountDiscovery: "/v1/accounts/discovery",
-  accountRegistrationPreflight: "/v1/accounts/registration/preflight",
-  accountKeyRequests: "/v1/accounts/key-requests",
   barConfigurations: "/v1/market-data/bar-configurations",
   barConfigurationDiscovery: "/v1/market-data/bar-configurations/discovery",
   portfolioConfigurations: "/v1/portfolio-configurations",
@@ -16,28 +15,6 @@ export const API_ENDPOINTS = {
   signalDefinitions: "/v1/signal-definitions",
   signalDefinitionDiscovery: "/v1/signal-definitions/discovery",
 } as const;
-
-function accountPath(accountUid: string): string {
-  return `${API_ENDPOINTS.accounts}/${encodeURIComponent(accountUid)}`;
-}
-
-/** Clears the account's stored keys; everything else stays (connector ADR 0028). */
-export function accountRemoveKeysPath(accountUid: string): string {
-  return `${accountPath(accountUid)}/actions/remove-keys`;
-}
-
-/** What deleting the account would delete, and what refuses it; nothing changes. */
-export function accountDeletePreflightPath(accountUid: string): string {
-  return `${accountPath(accountUid)}/actions/delete/preflight`;
-}
-
-/**
- * Deletes the account and everything that belongs to it. The API takes only the exact
- * confirmation `DELETE <account uid>`; the site sends it once the person has typed DELETE.
- */
-export function accountDeletePath(accountUid: string): string {
-  return `${accountPath(accountUid)}?confirm=${encodeURIComponent(`DELETE ${accountUid}`)}`;
-}
 
 export function signalDefinitionPath(definitionUid: string): string {
   return `${API_ENDPOINTS.signalDefinitions}/${encodeURIComponent(definitionUid)}`;
@@ -50,10 +27,6 @@ export function signalDefinitionWeightsPath(definitionUid: string, limit: number
 
 export function assetRegistrationOperationPath(operationUid: string): string {
   return `${API_ENDPOINTS.assetRegistrationOperations}/${encodeURIComponent(operationUid)}`;
-}
-
-export function accountKeyRequestCancelPath(keyRequestUid: string): string {
-  return `${API_ENDPOINTS.accountKeyRequests}/${encodeURIComponent(keyRequestUid)}/actions/cancel`;
 }
 
 export type Market = "spot" | "usdm";
@@ -75,56 +48,6 @@ export interface ProjectConfigurationResponse {
   [key: string]: unknown;
 }
 
-export interface Account {
-  uid: string;
-  account_uid: string;
-  unique_identifier: string;
-  account_name: string;
-  account_is_active: boolean;
-  is_paper: boolean;
-  credential_source: "managed";
-  /** False once the owner removed the keys (`credentials_removed`). */
-  credentials_stored: boolean;
-  /** The owner removed the keys; runs fail until keys are entered again. Absent before 0029's API. */
-  credentials_removed?: boolean;
-  credentials_updated_at: string | null;
-  credentials_updated_by_user_uid: string | null;
-  status: string | null;
-  currency: string | null;
-  snapshot_time: string | null;
-  equity: string | number | null;
-  cash: string | number | null;
-  buying_power: string | number | null;
-}
-
-export type AccountSummary = Account;
-
-export interface AccountHoldingDetails {
-  symbol?: string | null;
-  kind?: string | null;
-  asset_class?: string | null;
-  exchange?: string | null;
-  avg_entry_price?: string | number | null;
-  market_value?: string | number | null;
-  cost_basis?: string | number | null;
-  unrealized_pl?: string | number | null;
-  current_price?: string | number | null;
-  binance_asset_id?: string | null;
-}
-
-export interface AccountHolding {
-  time_index: string;
-  account_uid: string;
-  asset_identifier: string;
-  asset_uid: string | null;
-  holdings_set_uid: string;
-  is_trade_snapshot: boolean | null;
-  quantity: number | null;
-  direction: 1 | -1;
-  target_trade_time: string | null;
-  extra_details: AccountHoldingDetails | null;
-}
-
 export interface Asset {
   uid: string;
   unique_identifier: string;
@@ -137,107 +60,6 @@ export interface Asset {
   tradable: boolean;
   figi: string | null;
   composite_figi: string | null;
-}
-
-/**
- * Write-only Binance credential values. The API validates them against Binance and stores them
- * encrypted on the account row (connector ADR 0017); they are never returned. The site sends only
- * this `managed` shape.
- */
-export interface ManagedBinanceCredentials {
-  source: "managed";
-  api_key: string;
-  secret_key: string;
-}
-
-export interface AccountRegistrationRequest {
-  account_name: string | null;
-  environment: "paper" | "live";
-  credentials: ManagedBinanceCredentials;
-  /** The signed-in person's pending key request this registration completes (connector ADR 0015). */
-  key_request_uid?: string;
-}
-
-/**
- * A request, started by the Binance Agent for the signed-in person, to enter Binance keys here:
- * `register` a new account or `rotate` an existing account's keys (connector ADR 0015). The API
- * lists only the person's own pending, unexpired requests and holds no credential in them.
- */
-export interface AccountKeyRequest {
-  uid: string;
-  action: "register" | "rotate";
-  account_name: string | null;
-  environment: "paper" | "live";
-  account_uid: string | null;
-  status: "pending" | "completed" | "cancelled" | "expired";
-  created_at: string;
-  expires_at: string;
-  completed_at: string | null;
-}
-
-export interface AccountKeyRequestCollection {
-  items: AccountKeyRequest[];
-}
-
-/** Read-only registration dry run returned by the preflight endpoint; nothing is written. */
-export interface AccountRegistrationPreflightResponse {
-  account_unique_identifier: string;
-  account_number: string | null;
-  status: string | null;
-  is_paper: boolean;
-  credential_source: "managed" | "imported";
-  equity: string | number | null;
-  cash: string | number | null;
-  would_write_holdings: number;
-  unresolved_symbols: string[];
-  binance_asset_ids_to_register: string[];
-  cash_asset_identifiers_to_ensure: string[];
-}
-
-/**
- * Partial update: send only changed fields; the API rejects a body without fields. Name and
- * active-state changes never send `credentials`, which rotates both stored values.
- */
-export interface AccountUpdateRequest {
-  account_name?: string;
-  account_is_active?: boolean;
-  credentials?: ManagedBinanceCredentials;
-  /** The pending rotation request these new keys complete; requires `credentials`. */
-  key_request_uid?: string;
-}
-
-/** `POST /v1/accounts/{uid}/actions/remove-keys`: the keys are cleared, nothing else changes. */
-export interface AccountKeysRemovedResponse {
-  account_uid: string;
-  keys_removed: boolean;
-}
-
-/**
- * `POST /v1/accounts/{uid}/actions/delete/preflight`: what deleting the account deletes, and
- * what refuses it. A blocker never names another account (connector ADR 0019).
- */
-export interface AccountDeletePreflightResponse {
-  account_uid: string;
-  allowed: boolean;
-  blockers: string[];
-  warnings: string[];
-  portfolio_count: number;
-  signal_definition_count: number;
-  bars_feed_count: number;
-  /** Portfolios that already ended, whose retired Portfolios the delete also deletes. */
-  ended_portfolio_count: number;
-}
-
-/** `DELETE /v1/accounts/{uid}?confirm=DELETE <uid>`: the account and all it owns are gone. */
-export interface AccountDeleteResponse {
-  account_uid: string;
-  deleted: boolean;
-  ended_portfolio_count: number;
-  deleted_portfolio_uids: string[];
-  /** Retired Portfolios another account's history names; they stay retired. */
-  kept_portfolio_uids: string[];
-  deleted_signal_uids: string[];
-  kept_signal_uids: string[];
 }
 
 export interface AssetRegistrationRequest {
