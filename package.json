@@ -1,7 +1,7 @@
 {
   "name": "binanceconnectorsmonitor",
   "private": true,
-  "version": "0.1.10",
+  "version": "0.1.11",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
@@ -22,7 +22,7 @@
   "dependencies": {
     "@dev-mainsequence/command-center-ai": "^0.0.13",
     "@dev-mainsequence/command-center-sdk": "0.5.23",
-    "@dev-mainsequence/markets-connectors": "file:vendor/dev-mainsequence-markets-connectors-0.2.2.tgz",
+    "@dev-mainsequence/markets-connectors": "0.3.1",
     "lucide-react": "^0.500.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
