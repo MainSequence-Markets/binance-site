@@ -1,3 +1,4 @@
+import { useAccountLookup } from "@dev-mainsequence/markets-connectors";
 import { ApplicationStatusScreen } from "@dev-mainsequence/command-center-sdk/feedback";
 import {
   ApplicationCard,
@@ -61,7 +62,6 @@ import {
   accountName,
   signalLabel,
   signalName,
-  useAccountLookup,
   useSignalDefinitionLookup,
 } from "./lookups";
 import { RequestErrorDialog, RequestProgressDialog } from "./requestFeedback";
@@ -1016,7 +1016,7 @@ export function PortfoliosPage({
       value: accountFilter,
       options: [
         { value: "", label: "All accounts" },
-        ...accountLookup.items.map((account) => ({ value: account.uid, label: accountLabel(account) })),
+        ...accountLookup.items.map((account) => ({ value: account.account_uid, label: accountLabel(account) })),
       ],
       onChange: (value) => {
         setAccountFilter(value);

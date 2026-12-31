@@ -20,7 +20,15 @@ async function monitor(page: Page) {
         ticker:"BTCUSDT",name:"Bitcoin",binance_asset_id:"00000000-0000-4000-8000-000000000001",
         asset_type:"currency",asset_class:"crypto",exchange:"BINANCE",tradable:true,fractionable:true}] : [];
     await route.fulfill({ json:path==="/v1/project-state/configuration" ? configuration :
-        path==="/v1/project-state/capabilities" ? {capabilities} :
+        path==="/v1/project-state/capabilities" ? {
+          capabilities,
+          accounts: {
+            list:true, detail:true, register:true, edit:true, activate:true,
+            rotate:true, remove_keys:true, delete:true, latest:true, history:true,
+            sync:true, bulk_capture:true, bulk_remove_keys:true,
+            ...(family === "spot" ? {key_requests:true} : {}),
+          },
+        } :
         path==="/v1/accounts/key-requests" ? {items:[]} :
         path.endsWith("/discovery") ? discovery[path] :
         {items,pageInfo:{...pageInfo,totalItems:items.length}} });
@@ -190,5 +198,14 @@ test("explicit read-only capabilities suppress management in either family", asy
     await expect(page.getByRole("heading", { name: market === "spot" ? /Binance Spot account registrations/ : /Binance USD-M Futures account registrations/ })).toBeVisible();
     await expect(page.getByRole("button",{name:"Register account"})).toHaveCount(0);
   }
+  expect(calls).not.toContain("/v1/accounts/key-requests");
+});
+
+test("legacy action labels alone do not enable account writes or request key entry", async ({page}) => {
+  const calls = await monitor(page);
+  await page.route("**/v1/project-state/capabilities", route => route.fulfill({json: {capabilities}}));
+  await page.goto("/accounts");
+  await expect(page.getByText("This connector does not expose an account list or registration.")).toBeVisible();
+  await expect(page.getByRole("button", {name: "Register account"})).toHaveCount(0);
   expect(calls).not.toContain("/v1/accounts/key-requests");
 });

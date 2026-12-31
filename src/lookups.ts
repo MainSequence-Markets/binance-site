@@ -11,7 +11,7 @@ import {
 } from "./api";
 
 /**
- * Names for the UIDs a page shows, and the options of its pickers and filters. One page of the
+ * Signal and portfolio names for the options of pickers and filters. One page of the
  * API's maximum size is read; anything beyond it still shows by UID.
  */
 export const LOOKUP_LIMIT = 100;
@@ -54,14 +54,6 @@ function useLookup<T extends { uid: string }>(
 
   const byUid = useMemo(() => new Map(items.map((item) => [item.uid, item])), [items]);
   return { items, byUid, loading, error };
-}
-
-export function useAccountLookup(transport: ApiTransport, refreshKey: unknown = 0): Lookup<Account> {
-  return useLookup<Account>(
-    transport,
-    `${API_ENDPOINTS.accounts}?limit=${LOOKUP_LIMIT}&offset=0&ordering=account_name`,
-    refreshKey,
-  );
 }
 
 /** The signal definitions of every account the caller reaches, or of one account. */

@@ -1,4 +1,4 @@
-import { MarketSelector, connectorSessionKey, requireMarket } from "@dev-mainsequence/markets-connectors";
+import { MarketSelector, connectorSessionKey, requireMarket, useAccountLookup } from "@dev-mainsequence/markets-connectors";
 import {
   ApplicationStatusScreen,
   ProgressStageList,
@@ -23,7 +23,6 @@ import {
   createApiClient,
   loadProjectConfiguration,
   normalizeSymbols,
-  type Account,
   type ApiTransport,
   type Market,
   type AssetRegistrationExecuteResponse,
@@ -31,7 +30,6 @@ import {
   type AssetRegistrationPlanResponse,
   type AssetRegistrationRequest,
   type ProjectConfigurationResponse,
-  type ResourceCollection,
 } from "./api";
 import { RELEASE_UIDS, useBinanceApiTransport, type ApplicationTransportStatus } from "./transport";
 import { AccountsPage } from "./accounts";
@@ -338,9 +336,8 @@ function ActionResult({
 }
 
 function AssetsPage({ transport }: { transport: ApiTransport }) {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [accountsLoading, setAccountsLoading] = useState(true);
-  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const { items: accounts, loading: accountsLoading, error: accountsError } =
+    useAccountLookup(transport, { active: true });
   const [accountUid, setAccountUid] = useState("");
   const [symbols, setSymbols] = useState("BTCUSDT, ETHUSDT");
   const [timeout, setTimeoutValue] = useState(30);
@@ -351,26 +348,8 @@ function AssetsPage({ transport }: { transport: ApiTransport }) {
   const activeRequest = useRef<AbortController | null>(null);
   const api = useMemo(() => createApiClient(transport), [transport]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setAccountsLoading(true);
-    setAccountsError(null);
-    api.get<ResourceCollection<Account>>(
-      `${API_ENDPOINTS.accounts}?limit=100&offset=0&active=true&ordering=account_name`,
-      controller.signal,
-    )
-      .then((response) => setAccounts(response.items))
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setAccountsError(formatError(error));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setAccountsLoading(false);
-      });
-    return () => controller.abort();
-  }, [api]);
-
   const accountOptions = useMemo<ResourcePickerOption[]>(() => accounts.map((account) => ({
-    value: account.uid,
+    value: account.account_uid,
     label: account.account_name,
     subtitle: `${account.is_paper ? "Paper" : "Live"} · ${account.unique_identifier}`,
     keywords: [account.unique_identifier, account.is_paper ? "paper" : "live"],

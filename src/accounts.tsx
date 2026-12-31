@@ -1,12 +1,10 @@
 import {
   AccountWorkspace,
   type AccountPresentation,
-  managedBrokerCapabilities,
   type ManagedAccountOptions,
 } from "@dev-mainsequence/markets-connectors";
 import type { ApiTransport, Market } from "./api";
 
-const futuresRestrictions = ["key_requests"] as const;
 const environments = { paper: "Binance Demo (paper)", live: "Live" };
 
 function formatTime(value: unknown): string {
@@ -119,8 +117,6 @@ export function AccountsPage({
       sessionKey={sessionKey}
       provider={provider}
       transport={transport}
-      legacyCapabilities={managedBrokerCapabilities}
-      disabled={market === "usdm" ? futuresRestrictions : undefined}
       managed={managed(provider, market)}
       presentation={presentation}
     />

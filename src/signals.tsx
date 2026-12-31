@@ -1,3 +1,4 @@
+import { useAccountLookup } from "@dev-mainsequence/markets-connectors";
 import { ApplicationStatusScreen } from "@dev-mainsequence/command-center-sdk/feedback";
 import {
   ApplicationCard,
@@ -41,7 +42,7 @@ import {
   type SignalObservationAsset,
   type SignalObservations,
 } from "./api";
-import { LOOKUP_LIMIT, accountLabel, accountName, useAccountLookup } from "./lookups";
+import { LOOKUP_LIMIT, accountLabel, accountName } from "./lookups";
 import { RequestErrorDialog, RequestProgressDialog } from "./requestFeedback";
 
 type MutationState =
@@ -418,7 +419,7 @@ export function SignalsPage({ transport }: { transport: ApiTransport }) {
     value: accountFilter,
     options: [
       { value: "", label: "All accounts" },
-      ...accountLookup.items.map((account) => ({ value: account.uid, label: accountLabel(account) })),
+      ...accountLookup.items.map((account) => ({ value: account.account_uid, label: accountLabel(account) })),
     ],
     onChange: setAccountFilter,
   }], [accountFilter, accountLookup.items]);

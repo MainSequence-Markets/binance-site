@@ -12,10 +12,16 @@ Browser tests use synthetic balances and collection responses. Discovery fixture
 
 ## Managed account integration
 
-The site pins the local `@dev-mainsequence/markets-connectors` 0.2.1 tarball
-in `vendor/`. Regenerate it with `npm pack` in the companion checkout, copy the
-artifact into `vendor/`, and update the package and lockfile together. Use the
-matching Command Center SDK and run a clean install to verify the integrity pin.
+The site uses `@dev-mainsequence/markets-connectors` 0.2.2 for account management,
+holdings and paginated account pickers. Account actions follow the API's
+`accounts` flags. The workspace keeps key entry inside the current user session.
+Install with `npm ci`. To upgrade, download the npm archive from the
+[package releases](https://github.com/MainSequence-Markets/ms-markets-connectors-ts/releases),
+replace the tracked archive in `vendor/` and refresh the lockfile with
+`npx command-center-sdk code-repository sync --path .`.
+
+Spot and USD-M use separate deployments. The workspace reads the selected
+release's flags after a market change. Only Spot advertises Agent key requests.
 
 Run the additional browser suite with the Binance Python backend and its test
 dependencies installed in its own virtual environment.
