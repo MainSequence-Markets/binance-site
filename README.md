@@ -12,7 +12,7 @@ Browser tests use synthetic balances and collection responses. Discovery fixture
 
 ## Managed account integration
 
-The site uses `@dev-mainsequence/markets-connectors` 0.3.1 for account management,
+The site uses `@dev-mainsequence/markets-connectors` 0.3.2 for account management,
 holdings and paginated account pickers. Account actions follow the API's
 `accounts` flags. The workspace keeps key entry inside the current user session.
 Install from the public npm registry with `npm ci`. To upgrade, use
