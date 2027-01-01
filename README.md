@@ -35,6 +35,8 @@ and uses the Binance routers and SDK request identity. The parent host, identity
 service, brokerage responses and Markets persistence are fixtures. The tests
 use synthetic keys and never call an exchange or Main Sequence release.
 
+Run `npm run audit:dependencies` before pushing. See the [dependency checks](docs/technical/local-development.md#dependency-checks) for audit thresholds and documentation overrides.
+
 ## License
 
 Binance Connectors Monitor is licensed under the PolyForm Shield License 1.0.0. See
